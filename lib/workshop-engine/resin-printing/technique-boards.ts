@@ -13,7 +13,7 @@ function board(
   id: keyof typeof RESIN_CONCEPT_CDN,
   partial: Omit<
     WorkshopMedia,
-    'id' | 'src' | 'width' | 'height' | 'kind' | 'evidenceLevel' | 'productionStatus'
+    'id' | 'src' | 'width' | 'height' | 'kind' | 'evidenceLevel' | 'productionStatus' | 'role'
   > & {
     role?: WorkshopMedia['role']
   }
@@ -27,8 +27,8 @@ function board(
     evidenceLevel: 'conceptual',
     productionStatus: 'draft-teaching-board',
     zoomable: true,
-    role: 'lesson',
     ...partial,
+    role: partial.role ?? 'lesson',
   }
 }
 
