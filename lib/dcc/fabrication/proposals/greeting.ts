@@ -5,6 +5,7 @@ const PROPOSAL_GREETING_NAMES: Record<string, string> = {
   'oscar-rieveling': 'Oscar',
   'frankie-hsu': 'Frankie',
   'sandra-ramos': 'Sandra',
+  'mayra-rocha': 'Mayra',
 }
 
 /** First name for unlock greeting — from ?hello= or the slug map. */
