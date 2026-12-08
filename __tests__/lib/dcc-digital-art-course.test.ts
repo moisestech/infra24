@@ -16,3 +16,16 @@ describe('digital art course preview', () => {
     expect(isPublicRoute('/workshop/the-future-has-a-history')).toBe(true)
   })
 })
+
+import { digitalArtStudioPlan } from '@/lib/dcc/education/digital-art-studio-plan'
+
+describe('digital art studio plan', () => {
+  it('matches the course index and has complete public fields', () => {
+    expect(digitalArtStudioPlan.map(p => [p.week, p.slug, p.title])).toEqual(digitalArtCourse.map(p => [p.week, p.slug, p.title]))
+    for (const plan of digitalArtStudioPlan) {
+      expect(Object.keys(plan).sort()).toEqual(['week','slug','title','objective','question','classA','classB','assignment','evidence','alternative'].sort())
+      expect([plan.objective, plan.question, plan.classA, plan.classB, plan.assignment, plan.evidence, plan.alternative].every(value => value.trim().length > 0)).toBe(true)
+    }
+    expect(digitalArtStudioPlan.filter(p => /^P0[1-5] —/.test(p.assignment)).map(p => p.week)).toEqual([4,8,12,16,19])
+  })
+})
