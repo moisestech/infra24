@@ -1,5 +1,6 @@
 {
   "version": 2,
+  "ignoreCommand": "bash -c 'if [ \"$VERCEL_GIT_COMMIT_REF\" = \"local/dminti-ops-consolidation\" ]; then exit 0; else exit 1; fi'",
   "builds": [
     {
       "src": "package.json",
