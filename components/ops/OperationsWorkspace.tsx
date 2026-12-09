@@ -97,7 +97,7 @@ function weekDates(anchor: string) {
   })
 }
 
-export function OperationsWorkspace({ slug }: { slug: string }) {
+export function OperationsWorkspace({ slug, commit }: { slug: string; commit: string }) {
   const { signOut } = useClerk()
   const [view, setView] = useState<View>('Week')
   const [data, setData] = useState<WorkspaceData | null>(null)
@@ -832,7 +832,7 @@ export function OperationsWorkspace({ slug }: { slug: string }) {
       )}
 
       <footer className="mt-8 text-xs text-neutral-500">
-        {OPS_BUILD.version} · {OPS_BUILD.commit} · {OPS_BUILD.environment} · schema {OPS_BUILD.schema}
+        {OPS_BUILD.version} · {commit} · {OPS_BUILD.environment} · schema {OPS_BUILD.schema}
       </footer>
     </main>
   )
