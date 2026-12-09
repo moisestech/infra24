@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic'
 
 async function respond(orgId: string, method: 'GET' | 'POST', body: unknown) {
   const { userId } = await auth()
-  const result = handleOperations({ userId, orgKey: orgId, method, body })
+  const result = await handleOperations({ userId, orgKey: orgId, method, body })
   return NextResponse.json({ ...result.body, build: OPS_BUILD }, { status: result.status })
 }
 
