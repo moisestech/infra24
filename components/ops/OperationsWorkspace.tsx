@@ -122,6 +122,7 @@ export function OperationsWorkspace({ slug }: { slug: string }) {
             key={item}
             type="button"
             className="rounded-md border px-4 py-3 text-sm"
+            role="tab"
             aria-selected={view === item}
             onClick={() => setView(item)}
           >
