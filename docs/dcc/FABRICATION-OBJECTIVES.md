@@ -40,3 +40,13 @@ A request becomes one scoped, paid (or explicitly exempted), documented physical
 6. Run existing typecheck, lint, Jest, build, mobile and authorization tests before release. Do not mark the operating scoreboard Built solely from this UI.
 
 No client data, contact details, actual project files, or payment records are added to this public repository.
+
+## Equipment-owner and specialist handoff (activation requirements)
+A person may own equipment, supervise access, perform modeling, operate a machine, or finish an object. Do not collapse these into one role or infer permission to run from availability. Store time-window source and confirmation separately from reservation, maintenance and production authorization.
+- Equipment owner: machine identity, condition, maintenance request and responsibility, access terms, reservation window, agreed equipment fee; no unrelated job access.
+- Model specialist: consented source reference, exact dimension/tolerance, orientation and attachment envelope, approved geometry revision, editable file and printable export, review and fixed fee/revision limit.
+- Operator: approved run packet and assigned machine, file revision, scale, material/finish, exposure calibration, acceptance criteria, target window, operator-specific compensation and reporting. Show identity only with explicit permitted scope. No customer contact details or full client quote by default.
+- Maintenance gate: distinguish vat release film, LCD protector and LCD panel; match manufacturer model; log part replacement, owner approval, leak inspection and calibration proof. Available capacity is not ready capacity. No production instruction until authorization and safety gates pass.
+- Quote builder: separate modeling, equipment/operator, job materials, bounded retry allowance, coordination and QA; keep shared maintenance inventory outside direct job costs except agreed allocation. Record deposit and actual verified payments separately, reconcile founder labor and contribution. No supplier commitment from provisional rates.
+- Privacy: use existing verified Clerk-to-Person mapping and scoped assignment; deny unknown actors, revoke access on reassignment, private file download authorization. Do not deploy real job identifiers, customer assets or prices to a public preview. The staff preview remains fictional until server-side linkage and deployment checks pass.
+- Definition of first success: approved digital revision, one authorized measured form proof, optional finish coupons, QC and client review; no wearable-safety claim or case-study release inferred. Maintain independent gates for funding, documentation consent and delivery.
