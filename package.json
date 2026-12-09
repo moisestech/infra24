@@ -8,7 +8,7 @@
     "build": "npm run saturday-lab:assets && next build",
     "start": "next start",
     "lint": "next lint",
-    "type-check": "tsc --noEmit",
+    "type-check": "node scripts/typecheck-inherited.mjs",
     "test": "jest",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
