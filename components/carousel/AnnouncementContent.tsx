@@ -94,9 +94,7 @@ export function AnnouncementContent({
   const isCardLayout = layoutType === 'card';
   const fg = lightCardSurface ? 'text-gray-900' : styles.text || 'text-white';
   const fgSoft = lightCardSurface ? 'text-gray-600' : styles.text || 'text-white';
-  if (isImageOnly && getTakeoverMode(announcement?.metadata) !== 'overlay') {
-    return null;
-  }
+  const imageOnly = isImageOnly && getTakeoverMode(announcement?.metadata) !== 'overlay';
 
   const showTypeBadge = contentBlocks?.show_type_badge !== false;
   const showTitle = contentBlocks?.show_title !== false;
@@ -215,6 +213,8 @@ export function AnnouncementContent({
       setScanOrigin(window.location.origin);
     }
   }, []);
+
+  if (imageOnly) return null;
 
   const stableScanUrl =
     scanOrigin && organizationSlug && announcement.id
