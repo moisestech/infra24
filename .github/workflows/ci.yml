@@ -33,7 +33,7 @@ jobs:
 
       - name: Run tests
         # Keep CI green on inherited suite failures; exercise the ops modules this PR owns.
-        run: npx jest --runInBand --testPathPattern='(ops-schedule|ops-access|public-routes)\\.test\\.(ts|tsx|js)$'
+        run: npx jest --runInBand __tests__/lib/ops-schedule.test.ts __tests__/lib/ops-access.test.ts __tests__/lib/public-routes.test.ts
 
       - name: Memory Agent golden eval (optional)
         run: |
