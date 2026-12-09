@@ -33,6 +33,7 @@ const LINKS: {
   { href: '/backoffice/calendar', label: 'Calendar', token: 'sky', Icon: CalendarDays },
   { href: '/backoffice/enrollments', label: 'Enrollments', token: 'amber', Icon: ClipboardList },
   { href: '/backoffice/jobs', label: 'Jobs', token: 'cyan', Icon: Briefcase },
+  { href: '/backoffice/objectives', label: 'Objectives', token: 'cyan', Icon: ClipboardList },
   { href: '/backoffice/queue', label: 'Queue', token: 'orange', Icon: Layers },
   { href: '/backoffice/machines', label: 'Machines', token: 'emerald', Icon: Cpu },
   { href: '/backoffice/payments', label: 'Payments', token: 'violet', Icon: BadgeDollarSign },
