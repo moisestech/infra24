@@ -1,18 +1,16 @@
 import { execFileSync } from 'child_process'
-import {
-  acceptAssignment,
-  countSubmissions,
-  createAvailability,
-  editAssignment,
-  membership,
-  proposeAssignment,
-  publishAssignment,
-  readAssignment,
-} from '../../lib/ops/local-store.mjs'
+import { writeFileSync } from 'fs'
+import { countSubmissions } from '../../lib/ops/local-store.mjs'
+import { handleOperations } from '../../lib/ops/operations-handler.mjs'
 
 const PG = '/opt/homebrew/opt/postgresql@17/bin'
 const DATA = '/tmp/dcc-ops-pg17'
 process.env.OPS_DATABASE_URL = 'postgresql://postgres@127.0.0.1:55434/dcc_ops_schema_test'
+
+const org = '10000000-0000-4000-8000-000000000001'
+const other = '10000000-0000-4000-8000-000000000009'
+const venue = '10000000-0000-4000-8000-000000000002'
+const room = '10000000-0000-4000-8000-000000000003'
 
 function psqlAdmin(database, sql) {
   return execFileSync(
@@ -20,6 +18,14 @@ function psqlAdmin(database, sql) {
     ['-h', '127.0.0.1', '-p', '55434', '-U', 'postgres', '-d', database, '-v', 'ON_ERROR_STOP=1', '-c', sql],
     { encoding: 'utf8' }
   )
+}
+
+function check(condition, message) {
+  if (!condition) throw new Error(message)
+}
+
+function call(userId, method, body) {
+  return handleOperations({ userId, orgKey: 'dminti', method, body })
 }
 
 try {
@@ -30,9 +36,17 @@ try {
   } catch {
     execFileSync(`${PG}/initdb`, ['-D', DATA, '-U', 'postgres', '--auth=trust'])
     execFileSync(`${PG}/pg_ctl`, ['-D', DATA, '-l', '/tmp/dcc-ops-pg17.log', '-o', '-p 55434 -h 127.0.0.1', 'start'])
-    psqlAdmin('postgres', "CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN;")
   }
 }
+
+psqlAdmin(
+  'postgres',
+  `DO $$ BEGIN
+     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN CREATE ROLE service_role NOLOGIN; END IF;
+   END $$;`
+)
 psqlAdmin('postgres', 'DROP DATABASE IF EXISTS dcc_ops_schema_test')
 psqlAdmin('postgres', 'CREATE DATABASE dcc_ops_schema_test')
 execFileSync(
@@ -40,11 +54,6 @@ execFileSync(
   ['-h', '127.0.0.1', '-p', '55434', '-U', 'postgres', '-d', 'dcc_ops_schema_test', '-v', 'ON_ERROR_STOP=1', '-f', new URL('../../supabase/staged/20261208120000_institutional_operations.sql', import.meta.url).pathname],
   { encoding: 'utf8' }
 )
-
-const org = '10000000-0000-4000-8000-000000000001'
-const other = '10000000-0000-4000-8000-000000000009'
-const venue = '10000000-0000-4000-8000-000000000002'
-const room = '10000000-0000-4000-8000-000000000003'
 psqlAdmin(
   'dcc_ops_schema_test',
   `INSERT INTO organizations (id, slug) VALUES ('${org}', 'dminti'), ('${other}', 'other');
@@ -54,70 +63,235 @@ psqlAdmin(
      ('${org}', 'coordinator-a', 'org_admin', true),
      ('${org}', 'coordinator-b', 'org_admin', true),
      ('${org}', 'fellow-one', 'resident', true),
+     ('${org}', 'fellow-two', 'resident', true),
      ('${org}', 'reviewer-one', 'viewer', true),
      ('${org}', 'revoked-one', 'org_admin', false),
      ('${other}', 'outsider', 'org_admin', true);`
 )
 
-const created = createAvailability({
-  orgId: org,
-  actorId: 'coordinator-a',
+const saved = call('coordinator-a', 'POST', {
+  action: 'availability',
   subjectId: 'fellow-one',
   sourceKey: 'synthetic-weekend',
   weekday: 6,
   state: 'confirmed',
 })
-if (!created.inserted) throw new Error('availability was not inserted')
-const reloaded = countSubmissions(org, 'synthetic-weekend')
-if (reloaded !== 1) throw new Error('availability did not persist')
+check(saved.status === 201 && saved.body.inserted, 'availability was not inserted')
+const reloaded = call('coordinator-a', 'GET', null)
+check(
+  reloaded.body.availability.some((row) => row.sourceKey === 'synthetic-weekend'),
+  'availability did not persist after reload'
+)
+check(countSubmissions(org, 'synthetic-weekend') === 1, 'availability count changed')
 
-const proposed = proposeAssignment({
-  orgId: org,
+const hours = call('coordinator-a', 'POST', {
+  action: 'operating-day',
+  roomId: room,
+  serviceDate: '2026-12-12',
+  opensAt: '16:00',
+  closesAt: '23:00',
+})
+check(hours.status === 200, `operating hours failed ${hours.status}`)
+const before = call('coordinator-a', 'GET', null)
+check(before.body.coverage.requiredHours === 14, `required hours ${before.body.coverage.requiredHours}`)
+check(before.body.coverage.proposedHours === 0, 'proposed hours were not zero')
+
+const proposed = call('coordinator-a', 'POST', {
+  action: 'propose',
   roomId: room,
   subjectId: 'fellow-one',
   startsAt: '2026-12-12T16:00:00Z',
   endsAt: '2026-12-12T20:00:00Z',
 })
-const seenByOther = readAssignment(org, proposed.id)
-if (seenByOther.state !== 'proposed') throw new Error('second coordinator cannot read the assignment')
-const edited = editAssignment({
-  orgId: org,
-  assignmentId: proposed.id,
-  revision: seenByOther.revision,
+check(proposed.status === 201, 'propose failed')
+const seenByOther = call('coordinator-b', 'GET', null)
+const row = seenByOther.body.assignments.find((item) => item.id === proposed.body.id)
+check(row?.state === 'proposed' && seenByOther.body.coverage.proposedHours === 4, 'second coordinator did not see the proposed coverage change')
+const edited = call('coordinator-b', 'POST', {
+  action: 'edit',
+  assignmentId: proposed.body.id,
+  revision: row.revision,
   endsAt: '2026-12-12T21:00:00Z',
 })
-let staleRejected = false
-try {
-  editAssignment({ orgId: org, assignmentId: proposed.id, revision: 1, endsAt: '2026-12-12T22:00:00Z' })
-} catch (error) {
-  staleRejected = error.code === 'stale'
-}
-if (!staleRejected) throw new Error('stale revision was accepted')
-const accepted = acceptAssignment({ orgId: org, assignmentId: proposed.id, revision: edited.revision })
-const published = publishAssignment({ orgId: org, assignmentId: proposed.id, revision: accepted.revision })
-if (published.state !== 'published') throw new Error('publish failed')
-const again = createAvailability({
-  orgId: org,
-  actorId: 'coordinator-b',
-  subjectId: 'fellow-one',
-  sourceKey: 'synthetic-weekend',
-  weekday: 6,
+check(edited.status === 200 && edited.body.revision === 2, 'second coordinator could not edit the assignment')
+const stale = call('coordinator-a', 'POST', {
+  action: 'edit',
+  assignmentId: proposed.body.id,
+  revision: 1,
+  endsAt: '2026-12-12T22:00:00Z',
+})
+check(stale.status === 409, 'stale revision was accepted')
+const afterEdit = call('coordinator-a', 'GET', null)
+const editedRow = afterEdit.body.assignments.find((item) => item.id === proposed.body.id)
+check(editedRow.endsAt === '2026-12-12T21:00:00Z' && afterEdit.body.coverage.proposedHours === 5, 'edited hours did not persist')
+check(
+  afterEdit.body.actions.map((item) => item.key).includes('unconfirmed') &&
+    afterEdit.body.actions.map((item) => item.key).includes('availability-missing'),
+  'actions were not derived from the saved records'
+)
+const fellowBefore = call('fellow-one', 'GET', null)
+check(
+  !fellowBefore.body.assignments.some((item) => item.id === proposed.body.id),
+  'fellow saw an unpublished assignment'
+)
+
+const accepted = call('coordinator-a', 'POST', {
+  action: 'accept',
+  assignmentId: proposed.body.id,
+  revision: edited.body.revision,
+})
+const approved = call('coordinator-b', 'POST', {
+  action: 'approve',
+  assignmentId: proposed.body.id,
+  revision: accepted.body.revision,
+})
+const published = call('coordinator-a', 'POST', {
+  action: 'publish',
+  assignmentId: proposed.body.id,
+  revision: approved.body.revision,
+})
+check(published.status === 200 && published.body.state === 'published', 'publish failed')
+const fellowAfter = call('fellow-one', 'GET', null)
+check(
+  fellowAfter.body.assignments.some((item) => item.id === proposed.body.id && item.state === 'published'),
+  'fellow could not see the published assignment'
+)
+const ownAvailability = call('fellow-one', 'POST', {
+  action: 'availability',
+  sourceKey: 'fellow-note',
+  weekday: 2,
+  state: 'tentative',
+})
+check(ownAvailability.status === 201, 'fellow could not edit own availability')
+const otherAvailability = call('fellow-one', 'POST', {
+  action: 'availability',
+  subjectId: 'fellow-two',
+  sourceKey: 'fellow-other',
+  weekday: 3,
   state: 'confirmed',
 })
-if (again.inserted || countSubmissions(org, 'synthetic-weekend') !== 1) throw new Error('import duplicated a row')
-const coordinatorB = membership(org, 'coordinator-b')
-const fellow = membership(org, 'fellow-one')
-const revoked = membership(org, 'revoked-one')
-const outsider = membership(org, 'outsider')
-if (!coordinatorB?.active || fellow?.role !== 'resident' || revoked?.active || outsider) {
-  throw new Error('membership isolation failed')
+check(otherAvailability.status === 403, 'fellow edited another availability record')
+check(call('fellow-one', 'POST', { action: 'propose', roomId: room, subjectId: 'fellow-one', startsAt: '2026-12-13T16:00:00Z', endsAt: '2026-12-13T18:00:00Z' }).status === 403, 'fellow edited the schedule')
+check(call(null, 'GET', null).status === 401, 'anonymous read was allowed')
+check(call('revoked-one', 'POST', { action: 'propose', roomId: room, subjectId: 'fellow-one', startsAt: '2026-12-13T16:00:00Z', endsAt: '2026-12-13T18:00:00Z' }).status === 403, 'revoked coordinator wrote')
+check(call('outsider', 'GET', null).status === 403, 'cross-tenant read was allowed')
+check(handleOperations({ userId: 'coordinator-a', orgKey: 'other', method: 'POST', body: { action: 'closure', startsOn: '2026-12-24', endsOn: '2026-12-26' } }).status === 403, 'cross-tenant write was allowed')
+check(call('reviewer-one', 'POST', { action: 'publish', assignmentId: proposed.body.id, revision: published.body.revision }).status === 403, 'reviewer published')
+
+const overlap = call('coordinator-b', 'POST', {
+  action: 'propose',
+  roomId: room,
+  subjectId: 'fellow-two',
+  startsAt: '2026-12-12T18:00:00Z',
+  endsAt: '2026-12-12T22:00:00Z',
+})
+const overlapAccepted = call('coordinator-b', 'POST', {
+  action: 'accept',
+  assignmentId: overlap.body.id,
+  revision: overlap.body.revision,
+})
+check(overlapAccepted.status === 200, 'overlap accept failed')
+const conflicted = call('coordinator-a', 'GET', null)
+const firstEnds = conflicted.body.assignments.find((item) => item.id === proposed.body.id).endsAt
+check(firstEnds === '2026-12-12T21:00:00Z', 'accepted overlap shortened the saved shift')
+check(
+  conflicted.body.conflicts.includes(proposed.body.id) && conflicted.body.conflicts.includes(overlap.body.id),
+  'overlap was not flagged'
+)
+
+const closure = call('coordinator-a', 'POST', { action: 'closure', startsOn: '2026-12-24', endsOn: '2026-12-26' })
+check(closure.status === 201, 'closure failed')
+const exception = call('coordinator-a', 'POST', {
+  action: 'availability',
+  subjectId: 'fellow-one',
+  sourceKey: 'holiday-exception',
+  weekday: 6,
+  state: 'confirmed',
+  exceptionStartsOn: '2026-12-24',
+  exceptionEndsOn: '2026-12-26',
+  exceptionState: 'unavailable',
+})
+check(exception.status === 201, 'exception failed')
+const staff = call('coordinator-a', 'POST', { action: 'required-staff', roomId: room, requiredStaff: 3 })
+check(staff.status === 200, 'staffing failed')
+const configured = call('coordinator-b', 'GET', null)
+check(configured.body.coverage.requiredHours === 21, `staffing did not change coverage ${configured.body.coverage.requiredHours}`)
+check(configured.body.closures.some((item) => item.startsOn === '2026-12-24' && item.endsOn === '2026-12-26'), 'closure did not persist')
+check(
+  configured.body.availability.some((item) => item.sourceKey === 'holiday-exception' && item.exceptions.length === 1),
+  'exception did not persist'
+)
+
+const importFile = {
+  provenance: 'local-synthetic.json',
+  rows: [
+    { sourceKey: 'synthetic-weekend', identity: 'fellow-one', weekday: 6, state: 'confirmed' },
+    { sourceKey: 'weekday-mon', identity: 'fellow-one', weekday: 1, startsAt: '11:00', endsAt: '15:00', state: 'confirmed' },
+    { sourceKey: 'date-specific', identity: 'fellow-two', onDate: '2026-12-20', state: 'tentative' },
+    { sourceKey: 'unknown-hours', identity: 'fellow-one', onDate: '2026-01-03', state: 'unknown' },
+    { sourceKey: 'loose', identity: 'not-a-member', weekday: 4, state: 'confirmed' },
+    { sourceKey: 'weekday-mon', identity: 'fellow-one', weekday: 1, state: 'confirmed' },
+  ],
 }
+writeFileSync('/tmp/dcc-ops-import.json', JSON.stringify(importFile))
+const localFile = JSON.parse(execFileSync('cat', ['/tmp/dcc-ops-import.json'], { encoding: 'utf8' }))
+const beforeImport = countSubmissions(org, 'weekday-mon')
+const remote = call('coordinator-a', 'POST', {
+  action: 'import-confirm',
+  confirm: true,
+  url: 'https://example.invalid/register',
+  rows: [],
+})
+check(remote.status === 400, 'remote import was accepted')
+const preview = call('coordinator-a', 'POST', { action: 'import-preview', ...localFile })
+check(preview.status === 200 && preview.body.written === 0, 'preview wrote rows')
+check(countSubmissions(org, 'weekday-mon') === beforeImport, 'preview changed the database')
+check(preview.body.provenance === 'local-synthetic.json', 'provenance missing')
+check(preview.body.unresolved.includes('loose'), 'unresolved identity missing')
+check(preview.body.duplicate.includes('synthetic-weekend') && preview.body.duplicate.includes('weekday-mon'), 'duplicates missing')
+const unconfirmed = call('coordinator-a', 'POST', { action: 'import-confirm', ...localFile })
+check(unconfirmed.status === 400, 'import wrote without confirmation')
+const confirmed = call('coordinator-b', 'POST', { action: 'import-confirm', confirm: true, ...localFile })
+check(confirmed.status === 200 && confirmed.body.written === 3, `import wrote ${confirmed.body?.written}`)
+const again = call('coordinator-a', 'POST', { action: 'import-confirm', confirm: true, ...localFile })
+check(again.status === 200 && again.body.written === 0, 'second import duplicated rows')
+check(countSubmissions(org, 'weekday-mon') === 1, 'source key was duplicated')
+const imported = call('coordinator-a', 'GET', null)
+const monday = imported.body.availability.find((item) => item.sourceKey === 'weekday-mon')
+const specific = imported.body.availability.find((item) => item.sourceKey === 'date-specific')
+const unknown = imported.body.availability.find((item) => item.sourceKey === 'unknown-hours')
+check(monday?.rules[0]?.startsAt?.slice(0, 5) === '11:00' && monday.rules[0].endsAt.slice(0, 5) === '15:00', 'partial shift was not saved')
+check(specific?.rules[0]?.onDate === '2026-12-20' && specific.rules[0].state === 'tentative', 'specific date was not saved')
+check(unknown?.rules[0]?.state === 'unknown', 'unknown hours were changed')
+
+function expectRoleDenied(roleName) {
+  let detail = ''
+  try {
+    execFileSync(
+      `${PG}/psql`,
+      ['-h', '127.0.0.1', '-p', '55434', '-U', 'postgres', '-d', 'dcc_ops_schema_test', '-v', 'ON_ERROR_STOP=1', '-c',
+        `BEGIN; SET LOCAL ROLE ${roleName}; INSERT INTO institutional_shift_assignments (org_id, room_id, clerk_user_id, starts_at, ends_at, state) VALUES ('${org}', '${room}', 'fellow-one', '2026-12-13T16:00:00Z', '2026-12-13T18:00:00Z', 'proposed'); COMMIT;`],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
+    )
+  } catch (error) {
+    detail = `${error.stderr || ''}\n${error.message || ''}`
+  }
+  check(/permission denied|insufficient_privilege/i.test(detail), `${roleName} direct insert was allowed ${detail}`)
+}
+expectRoleDenied('anon')
+expectRoleDenied('authenticated')
 
 console.log(JSON.stringify({
-  availabilityPersisted: reloaded,
-  assignmentId: proposed.id,
-  editedRevision: edited.revision,
-  staleRejected,
-  published: published.state,
-  duplicateIgnored: true,
+  availabilityPersisted: true,
+  assignmentId: proposed.body.id,
+  editedRevision: edited.body.revision,
+  staleRejected: true,
+  published: published.body.state,
+  fellowLimited: true,
+  crossTenantDenied: true,
+  directApiDenied: true,
+  importWritten: confirmed.body.written,
+  secondImportWritten: again.body.written,
+  requiredHours: configured.body.coverage.requiredHours,
+  conflicts: conflicted.body.conflicts.length,
 }))

@@ -4,6 +4,7 @@ import {
   deriveActions,
   effectiveAvailability,
   planImport,
+  withActiveIdentities,
 } from '../../lib/ops/schedule'
 import { authorizeMutation, canEditOwnAvailability, canEditInstitutionalSchedule } from '../../lib/ops/access'
 
@@ -55,6 +56,23 @@ test('flags overlapping accepted assignments without shortening either one', () 
   expect(assignments[0].endsAt).toBe('2026-12-09T23:00:00Z')
   expect(coverageHours(assignments, 14).acceptedHours).toBe(10)
   expect(coverageHours(assignments, 14).gapHours).toBe(4)
+  const proposed = coverageHours(
+    [
+      {
+        id: 'p',
+        clerkUserId: 'ada',
+        startsAt: '2026-12-12T16:00:00Z',
+        endsAt: '2026-12-12T20:00:00Z',
+        state: 'proposed',
+        revision: 1,
+      },
+    ],
+    14
+  )
+  expect(proposed.proposedHours).toBe(4)
+  expect(proposed.scheduledHours).toBe(4)
+  expect(proposed.acceptedHours).toBe(0)
+  expect(proposed.gapHours).toBe(14)
 })
 
 test('derives one action per unresolved condition and plans an idempotent import', () => {
@@ -89,6 +107,15 @@ test('derives one action per unresolved condition and plans an idempotent import
     { sourceKey: 'loose', identity: null },
   ])
   expect(first).toEqual({ insert: ['new'], duplicate: ['kept', 'new'], unresolved: ['loose'] })
+  const active = planImport(
+    ['kept'],
+    withActiveIdentities(['bea'], [
+      { sourceKey: 'kept', identity: 'bea' },
+      { sourceKey: 'new', identity: 'bea' },
+      { sourceKey: 'loose', identity: 'missing' },
+    ])
+  )
+  expect(active).toEqual({ insert: ['new'], duplicate: ['kept'], unresolved: ['loose'] })
   expect(canEditInstitutionalSchedule('coordinator')).toBe(true)
   expect(canEditInstitutionalSchedule('fellow')).toBe(false)
   expect(canEditOwnAvailability('fellow')).toBe(true)
