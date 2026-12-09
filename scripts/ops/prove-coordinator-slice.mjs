@@ -83,6 +83,17 @@ check(
   'availability did not persist after reload'
 )
 check(countSubmissions(org, 'synthetic-weekend') === 1, 'availability count changed')
+const editedAvailability = call('coordinator-b', 'POST', {
+  action: 'availability',
+  subjectId: 'fellow-one',
+  sourceKey: 'synthetic-weekend',
+  weekday: 6,
+  startsAt: '12:00',
+  endsAt: '16:00',
+  state: 'tentative',
+})
+check(editedAvailability.status === 200 && editedAvailability.body.updated === true, 'availability was not updated')
+check(countSubmissions(org, 'synthetic-weekend') === 1, 'availability update duplicated the source key')
 
 const hours = call('coordinator-a', 'POST', {
   action: 'operating-day',
@@ -198,6 +209,70 @@ check(
   conflicted.body.conflicts.includes(proposed.body.id) && conflicted.body.conflicts.includes(overlap.body.id),
   'overlap was not flagged'
 )
+const shorten = call('coordinator-a', 'POST', {
+  action: 'edit',
+  assignmentId: proposed.body.id,
+  revision: published.body.revision,
+  endsAt: '2026-12-12T20:00:00Z',
+})
+check(shorten.status === 409, 'published hours were shortened')
+const disposable = call('coordinator-a', 'POST', {
+  action: 'propose',
+  roomId: room,
+  subjectId: 'fellow-one',
+  startsAt: '2026-12-13T16:00:00Z',
+  endsAt: '2026-12-13T18:00:00Z',
+})
+const cancelled = call('coordinator-b', 'POST', {
+  action: 'cancel',
+  assignmentId: disposable.body.id,
+  revision: disposable.body.revision,
+})
+check(cancelled.status === 200 && cancelled.body.state === 'cancelled', 'cancel failed')
+const replaced = call('coordinator-a', 'POST', {
+  action: 'replace',
+  assignmentId: overlap.body.id,
+  revision: overlapAccepted.body.revision,
+  roomId: room,
+  subjectId: 'fellow-one',
+  startsAt: '2026-12-14T16:00:00Z',
+  endsAt: '2026-12-14T20:00:00Z',
+})
+check(replaced.status === 201 && replaced.body.state === 'proposed', 'replace failed')
+const history = call('coordinator-b', 'GET', null)
+check(history.body.assignments.find((item) => item.id === overlap.body.id)?.state === 'replaced', 'replaced history missing')
+check(history.body.assignments.find((item) => item.id === proposed.body.id)?.endsAt === '2026-12-12T21:00:00Z', 'published hours changed')
+check(history.body.members.some((item) => item.clerkUserId === 'coordinator-a' && item.role === 'org_admin'), 'team membership missing')
+const counted = call('coordinator-a', 'POST', { action: 'attendance', roomId: room, entries: 4 })
+check(counted.status === 201, 'attendance failed')
+const corrected = call('coordinator-b', 'POST', {
+  action: 'attendance',
+  roomId: room,
+  entries: 1,
+  reversesEventId: counted.body.id,
+})
+check(corrected.status === 201, 'attendance correction failed')
+const checklist = call('coordinator-a', 'POST', {
+  action: 'checklist',
+  roomId: room,
+  serviceDate: '2026-12-12',
+  kind: 'opening',
+})
+check(checklist.status === 200, 'checklist failed')
+const incident = call('coordinator-a', 'POST', {
+  action: 'incident',
+  roomId: room,
+  summary: 'Synthetic projector fault',
+})
+check(incident.status === 201, 'incident failed')
+const recordedHours = call('coordinator-b', 'POST', {
+  action: 'working-hours',
+  subjectId: 'fellow-one',
+  activity: 'shift',
+  startedAt: '2026-12-12T16:00:00Z',
+  endedAt: '2026-12-12T20:00:00Z',
+})
+check(recordedHours.status === 201, 'working hours failed')
 
 const closure = call('coordinator-a', 'POST', { action: 'closure', startsOn: '2026-12-24', endsOn: '2026-12-26' })
 check(closure.status === 201, 'closure failed')

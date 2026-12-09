@@ -6,13 +6,24 @@ Local checkpoint: backup `gpprdwgyllgintrxekzg-20261209T023031Z.dump.gpg` restor
 
 Branch checks on `local/dminti-ops-consolidation`, without production secrets:
 
-- Ops Jest: 3 suites, 11 tests, passed.
-- `node scripts/ops/prove-coordinator-slice.mjs`: two synthetic coordinators saved availability, edited one assignment, rejected a stale revision, and published it. A fellow could edit only their own availability. Anonymous, revoked, and cross-tenant writes were denied. Import wrote 3 rows once and 0 rows the second time.
-- `tsc --noEmit`: 210 errors. None are in `lib/ops`, `components/ops`, or the operations route. The hits under `app/o/` are existing announcement and workshop pages.
-- `next lint`: 111 warnings in existing marketing, workshop, and API files. The operations tab buttons now use `role="tab"` so the new workspace is not in that list.
-- `npm run build` with placeholder Clerk and Supabase values failed while compiling `components/dcc/artwork/PeopleNetworkField.tsx` because `3d-force-graph` is not installed in the linked `node_modules`. That failure is outside the operations module.
+- The coordinator workspace now updates an existing availability key, refuses a shorter accepted end, and can cancel or replace a shift. Today, week, and month views, team, attendance, checklists, incidents, working hours, and a schedule CSV use the same loopback store.
+- Two Clerk development browsers shared availability, edited one assignment, rejected a stale revision, and each published a shift. A second import wrote nothing. Screenshots: [ops-03c-mobile.png](ops-03c-mobile.png), [ops-03c-tablet.png](ops-03c-tablet.png), [ops-03c-desktop.png](ops-03c-desktop.png). No horizontal overflow at 390, 768, or 1280.
+- `3d-force-graph` is locked at `1.79.0`. A clean install from the lockfile provides it.
+- Vercel project `infra24` on `moises-sanabrias-projects` deploys every GitHub push, with production branch `main` and no ignored build step in the project. `vercel.json` on this branch exits 0 only for `local/dminti-ops-consolidation`, so the Next.js build is skipped. The ignore step can still see the shared preview variables. That is not full isolation.
+- [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) builds pull requests with placeholder Clerk and Supabase values and does not pass the service-role key to the optional eval. [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml) still uses production Clerk and Vercel secrets, and only on a push to `main`.
 
-GitHub Actions [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml) deploys with `--prod` only on a push to `main`. A push of this branch does not run that workflow. A pull request into `main` does run [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), which injects the production Supabase and Clerk secrets into a build. The Vercel Git setting could not be read: the CLI is logged in as `ai24live` and refused to list projects until a team scope is chosen. No review branch was pushed.
+Packets A through E stay NO-GO. A skipped build does not authorize a push, a pull request, hosted SQL, DNS, or the existing demo.
+
+OPS-03C results on this branch:
+
+- Jest: 3 suites, 12 tests, passed.
+- Loopback proof passed, including an availability update, a refused shorter published end, cancel, replace, attendance correction, checklist, incident, and working hours. Import wrote 3 rows, then 0.
+- Browser acceptance passed for both development coordinators: shared availability, shared revision, stale rejection, both published, shorten refusal, coverage and replace, December and January navigation, idempotent import, and sign-out. No horizontal overflow at 390, 768, or 1280.
+- `tsc --noEmit`: 176 errors on this branch and 210 on `origin/main` at `6ea68a3`. No new source file was added to the error set. None are in `lib/ops` or `components/ops`.
+- `next lint`: 110 warnings, none in the operations workspace.
+- Placeholder `npm run build`: passed.
+- `npm run secret-scan`: passed.
+- Frozen checksums unchanged: RC-A1 `24be04a967899a760b9156aaf740e44c97b53e66d522458616a4e8446cb8f30f`, RC-A2 `32965d1c4a543c9b410654a2679819e063425696f827cb9dc7166ef0f0377a48`.
 
 ## A. RC-A1 production containment
 
@@ -56,7 +67,7 @@ GitHub Actions [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.y
 - Dependencies: a confirmed Vercel setting that a branch push cannot create a Preview or Production deployment with live env. Two active `org_admin` memberships on the DMINTI organization only. `OPS_DATABASE_URL` must not point at the hosted project until packet C is authorized.
 - Changes: the coordinator workspace already on this branch.
 - Preflight: read the Vercel Git deployment setting for the chosen team. Confirm GitHub `deploy.yml` still limits `--prod` to `main`.
-- Risks: a Preview deployment would receive the project's live Clerk and Supabase environment. A pull request build currently receives those secrets from GitHub Actions even though it does not deploy.
+- Risks: the ignore step still receives the shared preview variables. A pull request does not. Opening a pull request is a separate decision from a branch push.
 - Execution: no deploy in this packet.
 - Verification: the served footer matches `0.1.0-ops` and the release SHA. Two coordinator sessions edit one saved assignment.
 - Rollback: remove the preview deployment. Do not point the production domain at the branch.
@@ -74,4 +85,4 @@ GitHub Actions [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.y
 - Rollback: deactivate the memberships and delete the imported source keys in the authorized database.
 - Recommendation: NO-GO.
 
-The smallest next production decision is which Vercel team scope to inspect. After that setting is known, decide whether this branch may be pushed for review. Pushing is still not a merge and still not a hosted SQL change.
+The remaining approval is whether to push this branch for review. The command, which this note does not run, is `git push -u origin local/dminti-ops-consolidation`. That publishes the branch. It does not run the production deploy, does not open a pull request, and does not apply hosted SQL. Vercel skips the Next.js build for this branch name only. The ignore step can still see preview variables.

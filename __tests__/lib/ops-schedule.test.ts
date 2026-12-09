@@ -1,4 +1,5 @@
 import {
+  refusesShorterAcceptedEnd,
   conflictIds,
   coverageHours,
   deriveActions,
@@ -31,6 +32,14 @@ test('covers the availability patterns used by the coordinator workspace', () =>
   ).toBe('unavailable')
   expect(effectiveAvailability('2026-01-06', rules, [])).toBe('unknown')
   expect(effectiveAvailability('2026-01-10', rules, [])).toBe('confirmed')
+})
+
+test('refuses a shorter end on an accepted, approved, or published shift', () => {
+  expect(refusesShorterAcceptedEnd('accepted', '2026-12-12T21:00:00Z', '2026-12-12T20:00:00Z')).toBe(true)
+  expect(refusesShorterAcceptedEnd('approved', '2026-12-12T21:00:00Z', '2026-12-12T20:00:00Z')).toBe(true)
+  expect(refusesShorterAcceptedEnd('published', '2026-12-12T21:00:00Z', '2026-12-12T20:00:00Z')).toBe(true)
+  expect(refusesShorterAcceptedEnd('proposed', '2026-12-12T21:00:00Z', '2026-12-12T20:00:00Z')).toBe(false)
+  expect(refusesShorterAcceptedEnd('published', '2026-12-12T21:00:00Z', '2026-12-12T22:00:00Z')).toBe(false)
 })
 
 test('flags overlapping accepted assignments without shortening either one', () => {

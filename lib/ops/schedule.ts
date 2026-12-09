@@ -1,4 +1,5 @@
 import {
+  refusesShorterAcceptedEnd as refusesShorterAcceptedEndCore,
   conflictIds as conflictIdsCore,
   coverageHours as coverageHoursCore,
   dateInRange as dateInRangeCore,
@@ -55,6 +56,10 @@ export type Coverage = {
   proposedHours: number
   scheduledHours: number
   gapHours: number
+}
+
+export function refusesShorterAcceptedEnd(state: string, currentEnd: string, nextEnd: string): boolean {
+  return refusesShorterAcceptedEndCore(state, currentEnd, nextEnd)
 }
 
 export function hoursBetween(startsAt: string, endsAt: string): number {
