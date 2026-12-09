@@ -11,7 +11,7 @@ jobs:
   archive-postgres:
     if: github.head_ref == 'feat/dcc-private-archive-postgres-acceptance-20261126'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     services:
       postgres:
         image: postgres:17.4
@@ -30,8 +30,14 @@ jobs:
       - name: Offline regression
         run: |
           python3 scripts/dcc/private-archive-rehearsal.py
+          python3 scripts/dcc/private-archive-v2.py
+          python3 scripts/dcc/migration-manifest.py
           python3 scripts/dcc/commercial-integrity-rehearsal.py
       - name: Disposable PostgreSQL acceptance
         env:
           DCC_ARCHIVE_TEST_CONTAINER: ${{ job.services.postgres.id }}
         run: python3 scripts/dcc/private-archive-postgres-acceptance.py
+      - name: Disposable PostgreSQL v2 acceptance
+        env:
+          DCC_ARCHIVE_TEST_CONTAINER: ${{ job.services.postgres.id }}
+        run: python3 scripts/dcc/private-archive-v2-acceptance.py
