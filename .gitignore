@@ -149,6 +149,7 @@ test-results.xml
 
 # Local development
 .local
+.local-reference/
 
 # Clerk local keyless / telemetry (never commit)
 .clerk/

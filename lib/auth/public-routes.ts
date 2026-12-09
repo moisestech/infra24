@@ -54,8 +54,14 @@ export function isPublicRoute(rawPathname: string): boolean {
   /** Org-scoped reader chapters under `/o/{org}/workshop/.../chapters/...` require sign-in. */
   if (/^\/o\/[^/]+\/workshop(\/.*)?$/.test(pathname)) return false
 
+  /** Institutional operations stay signed-in. This check is before the public `/o` prefix. */
+  if (/^\/o\/[^/]+\/operations(\/.*)?$/.test(pathname)) return false
+
   /** Other org tenant surfaces stay public unless individually protected elsewhere. */
   if (matchesPrefix(pathname, '/o')) return true
+
+  /** Institutional operations APIs stay signed-in. This check is before the public organizations prefix. */
+  if (/^\/api\/organizations\/[^/]+\/operations(\/.*)?$/.test(pathname)) return false
 
   const publicRoutes = [
     '/network',
