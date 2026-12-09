@@ -16,4 +16,10 @@ Keep the real institutional register outside git. Replace the synthetic identiti
 }
 ```
 
-`identity` must already be an active member of the institution. `sourceKey` is the stable id for that response. A second import of the same key inserts nothing. `weekday` is 0 for Sunday through 6 for Saturday. Leave the times empty when the hours are unknown. `startsOn` and `endsOn` are inclusive unavailable dates. `state` is `unknown`, `tentative`, `confirmed`, or `unavailable`.
+`sourceKey` is the stable id for that response. A second import of the same key inserts nothing. `weekday` is 0 for Sunday through 6 for Saturday. Leave the times empty when the hours are unknown. `startsOn` and `endsOn` are inclusive unavailable dates. `state` is `unknown`, `tentative`, `confirmed`, or `unavailable`.
+
+Use a separate `sourceKey` for a December pattern and a January pattern. A holiday is an exception range on the recurring row, not a second account. Specific dates use `onDate`. Tentative and unknown hours stay in `state` and are not treated as a published shift.
+
+Omit `identity`, or set it to a label that is not an active member id, when the person has not signed in yet. Those rows stay unresolved. The preview lists them and the confirm step writes nothing for them. Do not create a placeholder Clerk user so the row can import.
+
+This file is availability only. Scheduled shifts, room assignments, and completed hours are separate records created in the workspace after a coordinator reviews the preview. More than one person may be assigned to different rooms at the same time. The import does not fetch a remote register.
