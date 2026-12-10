@@ -23,6 +23,70 @@ BEGIN
     CHECK (manifest_version IN (1, 2));
 END $$;
 
+CREATE OR REPLACE FUNCTION dcc_archive_private.canonical_timestamp(raw text)
+RETURNS text
+LANGUAGE plpgsql
+STABLE
+SECURITY INVOKER
+SET search_path = pg_catalog
+AS $$
+DECLARE
+  fraction text;
+  canonical_ts text;
+  zone_name text;
+  local_text text;
+  parts text[];
+  local_ts timestamp;
+  utc_ts timestamptz;
+  back_local timestamp;
+BEGIN
+  IF raw IS NULL THEN
+    RAISE EXCEPTION 'ambiguous timestamp' USING ERRCODE = '22023';
+  END IF;
+  IF raw ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$' THEN
+    BEGIN
+      fraction := substring(raw from '\.[0-9]+');
+      canonical_ts := to_char((raw::timestamptz AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS')
+        || coalesce(fraction, '') || 'Z';
+    EXCEPTION
+      WHEN datetime_field_overflow OR invalid_datetime_format THEN
+        RAISE EXCEPTION 'ambiguous timestamp' USING ERRCODE = '22023';
+    END;
+    IF canonical_ts !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$' THEN
+      RAISE EXCEPTION 'ambiguous timestamp' USING ERRCODE = '22023';
+    END IF;
+    RETURN canonical_ts;
+  END IF;
+  IF raw ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} [A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)+$' THEN
+    parts := regexp_match(raw, '^([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}) ([A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)+)$');
+    local_text := parts[1];
+    zone_name := parts[2];
+    IF zone_name IS NULL OR local_text IS NULL
+       OR NOT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = zone_name) THEN
+      RAISE EXCEPTION 'ambiguous timestamp' USING ERRCODE = '22023';
+    END IF;
+    BEGIN
+      local_ts := (local_text || ':00')::timestamp;
+    EXCEPTION
+      WHEN datetime_field_overflow OR invalid_datetime_format THEN
+        RAISE EXCEPTION 'ambiguous timestamp' USING ERRCODE = '22023';
+    END;
+    utc_ts := local_ts AT TIME ZONE zone_name;
+    back_local := utc_ts AT TIME ZONE zone_name;
+    IF back_local IS DISTINCT FROM local_ts
+       OR (utc_ts - interval '1 hour') AT TIME ZONE zone_name = local_ts
+       OR (utc_ts + interval '1 hour') AT TIME ZONE zone_name = local_ts THEN
+      RAISE EXCEPTION 'ambiguous timestamp' USING ERRCODE = '22023';
+    END IF;
+    canonical_ts := to_char(utc_ts AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS') || 'Z';
+    IF canonical_ts !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' THEN
+      RAISE EXCEPTION 'ambiguous timestamp' USING ERRCODE = '22023';
+    END IF;
+    RETURN canonical_ts;
+  END IF;
+  RAISE EXCEPTION 'ambiguous timestamp' USING ERRCODE = '22023';
+END $$;
+
 CREATE OR REPLACE FUNCTION dcc_archive_private.import_batch_v2(
   p_batch uuid, p_manifest text, p_expected_sha text, p_envelopes text[])
 RETURNS integer LANGUAGE plpgsql SECURITY INVOKER
@@ -39,9 +103,6 @@ DECLARE
   actual jsonb;
   existing dcc_archive_private.import_batches%ROWTYPE;
   inserted_count integer := 0;
-  raw_ts text;
-  fraction text;
-  canonical_ts text;
 BEGIN
   IF p_batch IS NULL OR p_manifest IS NULL OR p_expected_sha IS NULL OR
      p_expected_sha !~ '^[0-9a-f]{64}$' OR p_envelopes IS NULL OR
@@ -74,9 +135,15 @@ BEGIN
       OR btrim(row_json->>'original_name') = '' OR btrim(row_json->>'audit_batch') = ''
       OR btrim(row_json->>'captured_at_raw') = '' OR btrim(row_json->>'created_time_raw') = ''
       OR (row_json->>'captured_at') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$'
-      OR (row_json->>'captured_at_raw') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$'
       OR (row_json->>'created_time') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$'
-      OR (row_json->>'created_time_raw') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$'
+      OR (
+        (row_json->>'captured_at_raw') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$'
+        AND (row_json->>'captured_at_raw') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} [A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)+$'
+      )
+      OR (
+        (row_json->>'created_time_raw') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$'
+        AND (row_json->>'created_time_raw') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} [A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)+$'
+      )
       OR (row_json->>'original_field_json_sha256') !~ '^[0-9a-f]{64}$'
       OR encode(sha256(convert_to(row_json->>'original_field_json','UTF8')),'hex')
          IS DISTINCT FROM (row_json->>'original_field_json_sha256') THEN
@@ -98,17 +165,10 @@ BEGIN
     ) THEN
       RAISE EXCEPTION 'invalid field catalog' USING ERRCODE='22023';
     END IF;
-    FOREACH raw_ts IN ARRAY ARRAY[row_json->>'captured_at_raw', row_json->>'created_time_raw'] LOOP
-      fraction := substring(raw_ts from '\.[0-9]+');
-      canonical_ts := to_char((raw_ts::timestamptz AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS')
-        || coalesce(fraction, '') || 'Z';
-      IF raw_ts = row_json->>'captured_at_raw' AND (row_json->>'captured_at') IS DISTINCT FROM canonical_ts THEN
-        RAISE EXCEPTION 'ambiguous timestamp' USING ERRCODE='22023';
-      END IF;
-      IF raw_ts = row_json->>'created_time_raw' AND (row_json->>'created_time') IS DISTINCT FROM canonical_ts THEN
-        RAISE EXCEPTION 'ambiguous timestamp' USING ERRCODE='22023';
-      END IF;
-    END LOOP;
+    IF (row_json->>'captured_at') IS DISTINCT FROM dcc_archive_private.canonical_timestamp(row_json->>'captured_at_raw')
+       OR (row_json->>'created_time') IS DISTINCT FROM dcc_archive_private.canonical_timestamp(row_json->>'created_time_raw') THEN
+      RAISE EXCEPTION 'ambiguous timestamp' USING ERRCODE='22023';
+    END IF;
   END LOOP;
   SELECT jsonb_agg(jsonb_build_array(e::jsonb->>'base',e::jsonb->>'table',e::jsonb->>'record',
        encode(sha256(convert_to(e,'UTF8')),'hex'))

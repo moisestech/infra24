@@ -178,6 +178,49 @@ END $$;
         shifted = dict(row, captured_at="2026-01-02T00:00:00Z")
         execute(import_sql(batch(), [shifted], check=False), error="22023")
 
+    def test_iana_parity_restore_replay_and_tamper(self):
+        accepted = (
+            ("2026-10-19 08:28 America/New_York", "2026-10-19T12:28:00Z"),
+            ("2026-01-15 08:28 America/New_York", "2026-01-15T13:28:00Z"),
+            ("2026-06-15T15:04:05-04:00", "2026-06-15T19:04:05Z"),
+            ("2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z"),
+            ("2024-11-02T13:45:10.000Z", "2024-11-02T13:45:10.000Z"),
+        )
+        for raw, expected in accepted:
+            self.assertEqual(v2["canonical_timestamp"](raw), expected)
+            self.assertEqual(execute(f"SELECT dcc_archive_private.canonical_timestamp({lit(raw)});"), expected)
+        for raw in ("2026-03-08 02:30 America/New_York", "2026-11-01 01:30 America/New_York",
+                    "2026-02-31 08:28 America/New_York", "2026-01-15 08:28 Not/AZone"):
+            with self.assertRaises(ValueError):
+                v2["canonical_timestamp"](raw)
+            execute(f"SELECT dcc_archive_private.canonical_timestamp({lit(raw)});", error="22023")
+        row = fixture(410)
+        row["captured_at_raw"] = "2026-10-19 08:28 America/New_York"
+        row["captured_at"] = "2026-10-19T12:28:00Z"
+        row["created_time_raw"] = "2026-01-15 08:28 America/New_York"
+        row["created_time"] = "2026-01-15T13:28:00Z"
+        identifier = batch()
+        self.assertEqual(execute(import_sql(identifier, [row])), "1")
+        self.assertEqual(execute(import_sql(identifier, [row])), "0")
+        restored = json.loads(restore(identifier)[0])
+        self.assertEqual(restored["captured_at_raw"], row["captured_at_raw"])
+        self.assertEqual(restored["created_time_raw"], row["created_time_raw"])
+        self.assertEqual(restored["captured_at"], "2026-10-19T12:28:00Z")
+        self.assertEqual(restored["created_time"], "2026-01-15T13:28:00Z")
+        digest = hashlib.sha256(envelope(row).encode("ascii")).hexdigest()
+        self.assertEqual(execute(
+            f"SELECT row_sha256 FROM dcc_archive_private.source_rows WHERE source_record={lit(row['record'])};"), digest)
+        tampered = dict(row, captured_at="2026-10-19T12:29:00Z")
+        execute(import_sql(batch(), [tampered], check=False), error="22023")
+        gap = fixture(411)
+        gap["captured_at_raw"] = "2026-03-08 02:30 America/New_York"
+        gap["captured_at"] = "2026-03-08T07:30:00Z"
+        execute(import_sql(batch(), [gap], check=False), error="22023")
+        fold = fixture(412)
+        fold["captured_at_raw"] = "2026-11-01 01:30 America/New_York"
+        fold["captured_at"] = "2026-11-01T05:30:00Z"
+        execute(import_sql(batch(), [fold], check=False), error="22023")
+
     def test_conflict_rollback(self):
         row = fixture(330)
         identifier = batch()
@@ -229,7 +272,8 @@ END $$;
             for sql in (import_sql(batch(), [fixture(370)]),
                         f"SELECT dcc_archive_private.restore_batch_v2({lit(batch())}::uuid);",
                         f"SELECT dcc_archive_private.restore_id_map_v2({lit(batch())}::uuid);",
-                        f"SELECT dcc_archive_private.import_batch_v2({lit(batch())}::uuid,NULL,NULL,NULL);"):
+                        f"SELECT dcc_archive_private.import_batch_v2({lit(batch())}::uuid,NULL,NULL,NULL);",
+                        "SELECT dcc_archive_private.canonical_timestamp('2026-01-01T00:00:00Z');"):
                 execute(f"SET ROLE {role}; {sql}", error="42501")
 
     def test_v1_importer_remains_version_one(self):

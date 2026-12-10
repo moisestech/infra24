@@ -4,6 +4,7 @@ import json
 import re
 import unittest
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 FIELDS = {
     "audit_batch", "base", "captured_at", "captured_at_raw", "created_time", "created_time_raw",
@@ -12,6 +13,7 @@ FIELDS = {
 }
 ID = re.compile(r"(?:app|tbl|rec)[A-Za-z0-9]{14}\Z")
 TS = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})\Z")
+IANA = re.compile(r"^([0-9]{4}-[0-9]{2}-[0-9]{2}) ([0-9]{2}:[0-9]{2}) ([A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)+)\Z")
 SHA = re.compile(r"^[0-9a-f]{64}\Z")
 FIELD_ID = "fld" + "S" * 14
 BASE = "app" + "S" * 14
@@ -35,14 +37,37 @@ def reject_constant(_):
 
 
 def canonical_timestamp(raw):
-    match = TS.fullmatch(raw) if isinstance(raw, str) else None
-    if match is None:
+    if not isinstance(raw, str):
         raise ValueError("ambiguous timestamp")
-    parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
-    if parsed.utcoffset() is None:
+    match = TS.fullmatch(raw)
+    if match is not None:
+        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if parsed.utcoffset() is None:
+            raise ValueError("ambiguous timestamp")
+        fraction = match.group(1) or ""
+        rendered = parsed.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S") + fraction + "Z"
+        if TS.fullmatch(rendered) is None:
+            raise ValueError("ambiguous timestamp")
+        return rendered
+    named = IANA.fullmatch(raw)
+    if named is None:
         raise ValueError("ambiguous timestamp")
-    fraction = match.group(1) or ""
-    rendered = parsed.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S") + fraction + "Z"
+    try:
+        naive = datetime.strptime(named.group(1) + " " + named.group(2), "%Y-%m-%d %H:%M")
+    except ValueError:
+        raise ValueError("ambiguous timestamp") from None
+    try:
+        zone = ZoneInfo(named.group(3))
+    except ZoneInfoNotFoundError:
+        raise ValueError("ambiguous timestamp") from None
+    first = naive.replace(tzinfo=zone, fold=0)
+    second = naive.replace(tzinfo=zone, fold=1)
+    if first.utcoffset() is None or first.utcoffset() != second.utcoffset():
+        raise ValueError("ambiguous timestamp")
+    utc = first.astimezone(timezone.utc)
+    if utc.astimezone(zone).replace(tzinfo=None) != naive:
+        raise ValueError("ambiguous timestamp")
+    rendered = utc.strftime("%Y-%m-%dT%H:%M:%S") + "Z"
     if TS.fullmatch(rendered) is None:
         raise ValueError("ambiguous timestamp")
     return rendered
@@ -167,9 +192,27 @@ class EnvelopeTests(unittest.TestCase):
         self.assertEqual(canonical_timestamp("2026-06-15T15:04:05-04:00"), "2026-06-15T19:04:05Z")
         self.assertEqual(canonical_timestamp("2026-01-01T01:30:00+05:00"), "2025-12-31T20:30:00Z")
         self.assertEqual(canonical_timestamp("2024-11-02T13:45:10.000Z"), "2024-11-02T13:45:10.000Z")
-        for raw in ("2026-01-01", "2026-01-01T00:00:00", "", "2026-01-01T00:00:00+00"):
+        self.assertEqual(canonical_timestamp("2026-10-19 08:28 America/New_York"), "2026-10-19T12:28:00Z")
+        self.assertEqual(canonical_timestamp("2026-01-15 08:28 America/New_York"), "2026-01-15T13:28:00Z")
+        for raw in ("2026-01-01", "2026-01-01T00:00:00", "", "2026-01-01T00:00:00+00",
+                    "2026-03-08 02:30 America/New_York", "2026-11-01 01:30 America/New_York",
+                    "2026-02-31 08:28 America/New_York", "2026-01-15 08:28 Not/AZone"):
             with self.assertRaises(ValueError):
                 canonical_timestamp(raw)
+
+    def test_offset_checksum_unchanged(self):
+        self.assertEqual(digest_bytes(canonical(fixture(0))),
+                         "f732aead20969456172ccca5bd4a25806fe1b00e6a3831ec7f196263fd1fbb8b")
+        row = fixture(400)
+        row["captured_at_raw"] = "2026-10-19 08:28 America/New_York"
+        row["captured_at"] = "2026-10-19T12:28:00Z"
+        validate(row)
+        restored = json.loads(canonical(row).decode("ascii"))
+        self.assertEqual(restored["captured_at_raw"], "2026-10-19 08:28 America/New_York")
+        self.assertEqual(restored["captured_at"], "2026-10-19T12:28:00Z")
+        shifted = dict(row, captured_at="2026-10-19T12:29:00Z")
+        with self.assertRaises(ValueError):
+            validate(shifted)
 
     def test_305_deterministic_manifest_and_fidelity(self):
         rows = [fixture(i) for i in range(305)]
