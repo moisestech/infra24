@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 adapter = runpy.run_path(str(ROOT / "scripts/dcc/life-os-archive-adapter.py"))
 pilot = runpy.run_path(str(ROOT / "scripts/dcc/life-os-pilot-acceptance.py"))
 v2 = runpy.run_path(str(ROOT / "scripts/dcc/private-archive-v2.py"))
+local_pilot = runpy.run_path(str(ROOT / "scripts/dcc/b01-local-pilot.py"))
 
 TIMESTAMP_SCOPE = (
     "Explicit offsets and Z, including fractions, stay unchanged. "
@@ -321,6 +322,20 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(observe(rehearsal, live_actions, references, wip, execution), before)
         with self.assertRaises(pilot["Refusal"]):
             pilot["remove"](rehearsal.store)
+
+    def test_current_row_precedes_archived_evidence(self):
+        actions = pilot_actions()
+        rehearsal = Rehearsal(actions)
+        source = original_id(0)
+        evidence = rehearsal.historical(source)
+        self.assertEqual(evidence["id"], source)
+        self.assertEqual(evidence["createdTime"], CREATED)
+        self.assertEqual(evidence["fields"]["status"], "done")
+        self.assertEqual(active_lookup([{"source_id": source, "status": "open"}]), [source])
+        self.assertEqual(active_lookup([{"source_id": source, "status": "done"}]), [])
+        self.assertEqual(rehearsal.store.copies[source]["status_at_archive"], "done")
+        with self.assertRaises(local_pilot["Stop"]):
+            local_pilot["load_frozen"](ROOT / "scripts/dcc/b01-local-pilot.py")
 
 
 if __name__ == "__main__":
