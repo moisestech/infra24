@@ -32,7 +32,8 @@ SOURCE_KEY = re.compile(r"^app[A-Za-z0-9]{14}/tbl[A-Za-z0-9]{14}/rec[A-Za-z0-9]{
 BATCH_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\Z")
 SHA = re.compile(r"^[0-9a-f]{64}\Z")
 REF = re.compile(r"^[A-Za-z0-9_.:/-]{1,200}\Z")
-COMMANDS = {"inventory", "validate", "dry-run", "export", "verify-restore", "report", "remove"}
+COMMANDS = {"inventory", "validate", "dry-run", "export", "verify-restore", "report", "remove", "pilot-check"}
+PILOT_COUNT = 10
 
 
 class Refusal(Exception):
@@ -252,6 +253,17 @@ def summarize(manifest):
     return {"dispositions": dispositions, "entry_count": len(manifest["entries"]), "lifecycles": lifecycles}
 
 
+def pilot_check(manifest, expect_digest):
+    saved = validate_manifest(manifest)
+    if len(saved["entries"]) != PILOT_COUNT:
+        raise Refusal("pilot count mismatch")
+    if any(entry["disposition"] != "ARCHIVE" for entry in saved["entries"]):
+        raise Refusal("pilot disposition mismatch")
+    if not isinstance(expect_digest, str) or SHA.fullmatch(expect_digest) is None or expect_digest != saved["digest"]:
+        raise Refusal("pilot digest mismatch")
+    return {"count": PILOT_COUNT, "digest": saved["digest"]}
+
+
 def remove(manifest, approval_digest, source_ids):
     validate_manifest(manifest)
     if approval_digest != manifest["digest"]:
@@ -327,6 +339,12 @@ def command_report(args):
     emit(summarize(load_json(args.manifest)), None)
 
 
+def command_pilot_check(args):
+    refuse_live(args)
+    result = pilot_check(load_json(args.manifest), args.expect_digest)
+    print("count=%d digest=%s" % (result["count"], result["digest"]))
+
+
 def command_remove(args):
     remove(load_json(args.manifest), args.approval_digest, load_json(args.source_ids))
 
@@ -360,6 +378,10 @@ def parser():
     report_command = commands.add_parser("report")
     report_command.add_argument("--manifest", required=True)
     report_command.set_defaults(func=command_report)
+    pilot_command = commands.add_parser("pilot-check", parents=[shared])
+    pilot_command.add_argument("--manifest", required=True)
+    pilot_command.add_argument("--expect-digest", required=True)
+    pilot_command.set_defaults(func=command_pilot_check)
     remove_command = commands.add_parser("remove")
     remove_command.add_argument("--manifest", required=True)
     remove_command.add_argument("--approval-digest", required=True)
@@ -489,6 +511,49 @@ class ManifestTests(unittest.TestCase):
         self.assertNotEqual(failed.returncode, 0)
         self.assertFalse(output_path.exists())
         self.assertEqual(json.loads(prior_path.read_text(encoding="utf-8")), prior)
+
+    def test_pilot_check_accepts_only_ten_archive_rows(self):
+        def pilot_key(index):
+            return "app" + "P" * 14 + "/tbl" + "P" * 14 + "/rec" + f"{index:014d}"
+        manifest = inventory(BATCH, [source(pilot_key(index), "ARCHIVE") for index in range(1, 11)])
+        self.assertEqual(pilot_check(manifest, manifest["digest"]), {"count": 10, "digest": manifest["digest"]})
+        self.assertNotIn("source_key", json.dumps(pilot_check(manifest, manifest["digest"])))
+        with self.assertRaises(Refusal) as short:
+            pilot_check(inventory(BATCH, [source(pilot_key(index), "ARCHIVE") for index in range(1, 10)]), manifest["digest"])
+        self.assertEqual(str(short.exception), "pilot count mismatch")
+        with self.assertRaises(Refusal) as long:
+            pilot_check(inventory(BATCH, [source(pilot_key(index), "ARCHIVE") for index in range(1, 12)]), manifest["digest"])
+        self.assertEqual(str(long.exception), "pilot count mismatch")
+        mixed = [source(pilot_key(index), "ARCHIVE") for index in range(1, 10)]
+        mixed.append(source(pilot_key(10), "KEEP"))
+        with self.assertRaises(Refusal) as disposition:
+            pilot_check(inventory(BATCH, mixed), "ab" * 32)
+        self.assertEqual(str(disposition.exception), "pilot disposition mismatch")
+        with self.assertRaises(Refusal) as digest:
+            pilot_check(manifest, "ab" * 32)
+        self.assertEqual(str(digest.exception), "pilot digest mismatch")
+        allowlist = json.loads((Path(__file__).resolve().parents[2] / "docs/dcc/wave1-snapshot-allowlist.manifest.json").read_text(encoding="utf-8"))
+        with self.assertRaises(Refusal) as one_row:
+            pilot_check(allowlist, allowlist["digest"])
+        self.assertEqual(str(one_row.exception), "pilot count mismatch")
+        script = str(Path(__file__).resolve())
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / "pilot.json"
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        refused = __import__("subprocess").run(
+            [sys.executable, script, "pilot-check", "--enable-live-read", "--manifest", str(path), "--expect-digest", manifest["digest"]],
+            capture_output=True, text=True)
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn("no request was sent", refused.stderr)
+        self.assertNotIn(pilot_key(1), refused.stdout)
+        self.assertNotIn(pilot_key(1), refused.stderr)
+        accepted = __import__("subprocess").run(
+            [sys.executable, script, "pilot-check", "--manifest", str(path), "--expect-digest", manifest["digest"]],
+            capture_output=True, text=True)
+        self.assertEqual(accepted.returncode, 0)
+        self.assertEqual(accepted.stdout, "count=10 digest=%s\n" % manifest["digest"])
+        self.assertNotIn(pilot_key(1), accepted.stdout)
 
 
 if __name__ == "__main__":
