@@ -54,19 +54,27 @@ execFileSync(
   ['-h', '127.0.0.1', '-p', '55434', '-U', 'postgres', '-d', 'dcc_ops_schema_test', '-v', 'ON_ERROR_STOP=1', '-f', new URL('../../supabase/staged/20261208120000_institutional_operations.sql', import.meta.url).pathname],
   { encoding: 'utf8' }
 )
+for (const file of ['20261211130000_ops06b_coverage_and_identity.sql', '20261211140000_ops06b_role_and_principal.sql']) {
+  execFileSync(
+    `${PG}/psql`,
+    ['-h', '127.0.0.1', '-p', '55434', '-U', 'postgres', '-d', 'dcc_ops_schema_test', '-v', 'ON_ERROR_STOP=1', '-f', new URL(`../../supabase/staged/${file}`, import.meta.url).pathname],
+    { encoding: 'utf8' }
+  )
+}
 psqlAdmin(
   'dcc_ops_schema_test',
   `INSERT INTO organizations (id, slug) VALUES ('${org}', 'dminti'), ('${other}', 'other');
    INSERT INTO institutional_venues (id, org_id, name) VALUES ('${venue}', '${org}', 'Synthetic venue');
    INSERT INTO institutional_rooms (id, org_id, venue_id, name, required_staff) VALUES ('${room}', '${org}', '${venue}', 'Gallery', 2);
    INSERT INTO org_memberships (org_id, clerk_user_id, role, is_active) VALUES
-     ('${org}', 'coordinator-a', 'org_admin', true),
-     ('${org}', 'coordinator-b', 'org_admin', true),
+     ('${org}', 'coordinator-a', 'coordinator', true),
+     ('${org}', 'coordinator-b', 'coordinator', true),
      ('${org}', 'fellow-one', 'resident', true),
      ('${org}', 'fellow-two', 'resident', true),
      ('${org}', 'reviewer-one', 'viewer', true),
-     ('${org}', 'revoked-one', 'org_admin', false),
-     ('${other}', 'outsider', 'org_admin', true);`
+     ('${org}', 'legacy-admin', 'org_admin', true),
+     ('${org}', 'revoked-one', 'coordinator', false),
+     ('${other}', 'outsider', 'coordinator', true);`
 )
 
 
@@ -101,8 +109,8 @@ const hours = (await call('coordinator-a', 'POST', {
   action: 'operating-day',
   roomId: room,
   serviceDate: '2026-12-12',
-  opensAt: '16:00',
-  closesAt: '23:00',
+  opensAt: '11:00',
+  closesAt: '18:00',
 }))
 check(hours.status === 200, `operating hours failed ${hours.status}`)
 const before = (await call('coordinator-a', 'GET', null))
@@ -190,6 +198,8 @@ check((await call('revoked-one', 'POST', { action: 'propose', roomId: room, subj
 check((await call('outsider', 'GET', null)).status === 403, 'cross-tenant read was allowed')
 check((await handleOperations({ userId: 'coordinator-a', orgKey: 'other', method: 'POST', body: { action: 'closure', startsOn: '2026-12-24', endsOn: '2026-12-26' } })).status === 403, 'cross-tenant write was allowed')
 check((await call('reviewer-one', 'POST', { action: 'publish', assignmentId: proposed.body.id, revision: published.body.revision })).status === 403, 'reviewer published')
+check((await call('legacy-admin', 'GET', null)).status === 403, 'org_admin read the operations workspace')
+check((await call('legacy-admin', 'POST', { action: 'propose', roomId: room, subjectId: 'fellow-one', startsAt: '2026-12-13T16:00:00Z', endsAt: '2026-12-13T18:00:00Z' })).status === 403, 'org_admin wrote the schedule')
 
 const overlap = (await call('coordinator-b', 'POST', {
   action: 'propose',
@@ -208,8 +218,26 @@ const conflicted = (await call('coordinator-a', 'GET', null))
 const firstEnds = conflicted.body.assignments.find((item) => item.id === proposed.body.id).endsAt
 check(firstEnds === '2026-12-12T21:00:00Z', 'accepted overlap shortened the saved shift')
 check(
-  conflicted.body.conflicts.includes(proposed.body.id) && conflicted.body.conflicts.includes(overlap.body.id),
-  'overlap was not flagged'
+  !conflicted.body.conflicts.includes(proposed.body.id) && !conflicted.body.conflicts.includes(overlap.body.id),
+  'different fellows were treated as one personal conflict'
+)
+const personal = (await call('coordinator-a', 'POST', {
+  action: 'propose',
+  roomId: room,
+  subjectId: 'fellow-one',
+  startsAt: '2026-12-12T19:00:00Z',
+  endsAt: '2026-12-12T22:00:00Z',
+}))
+const personalAccepted = (await call('coordinator-b', 'POST', {
+  action: 'accept',
+  assignmentId: personal.body.id,
+  revision: personal.body.revision,
+}))
+check(personalAccepted.status === 200, 'personal overlap accept failed')
+const personalView = (await call('coordinator-a', 'GET', null))
+check(
+  personalView.body.conflicts.includes(proposed.body.id) && personalView.body.conflicts.includes(personal.body.id),
+  'same fellow overlap was not flagged'
 )
 const shorten = (await call('coordinator-a', 'POST', {
   action: 'edit',
@@ -244,7 +272,33 @@ check(replaced.status === 201 && replaced.body.state === 'proposed', 'replace fa
 const history = (await call('coordinator-b', 'GET', null))
 check(history.body.assignments.find((item) => item.id === overlap.body.id)?.state === 'replaced', 'replaced history missing')
 check(history.body.assignments.find((item) => item.id === proposed.body.id)?.endsAt === '2026-12-12T21:00:00Z', 'published hours changed')
-check(history.body.members.some((item) => item.clerkUserId === 'coordinator-a' && item.role === 'org_admin'), 'team membership missing')
+check(history.body.members.some((item) => item.clerkUserId === 'coordinator-a' && item.role === 'coordinator'), 'team membership missing')
+const registered = (await call('coordinator-a', 'POST', { action: 'register-fellow', label: 'fellow-c' }))
+check(registered.status === 201 && registered.body.identityState === 'pending' && !registered.body.clerkUserId, 'pending fellow was not kept separate')
+const backup = (await call('coordinator-b', 'POST', {
+  action: 'availability',
+  subjectId: 'fellow-c',
+  sourceKey: 'fellow-c-backup',
+  onDate: '2026-12-18',
+  state: 'confirmed',
+}))
+check(backup.status === 201, 'backup availability failed')
+const pendingShift = (await call('coordinator-a', 'POST', {
+  action: 'propose',
+  roomId: room,
+  subjectId: 'fellow-c',
+  startsAt: '2026-12-18T16:00:00Z',
+  endsAt: '2026-12-18T20:00:00Z',
+}))
+check(pendingShift.status === 201, 'pending fellow assignment failed')
+const invented = (await call('coordinator-a', 'POST', {
+  action: 'propose',
+  roomId: room,
+  subjectId: 'user_invented',
+  startsAt: '2026-12-18T16:00:00Z',
+  endsAt: '2026-12-18T18:00:00Z',
+}))
+check(invented.status === 400, 'an invented clerk id was accepted')
 const counted = (await call('coordinator-a', 'POST', { action: 'attendance', roomId: room, entries: 4 }))
 check(counted.status === 201, 'attendance failed')
 const corrected = (await call('coordinator-b', 'POST', {
@@ -357,6 +411,30 @@ function expectRoleDenied(roleName) {
 }
 expectRoleDenied('anon')
 expectRoleDenied('authenticated')
+const principal = psqlAdmin(
+  'dcc_ops_schema_test',
+  `SELECT rolsuper::text || '|' || rolbypassrls::text || '|' || rolcanlogin::text FROM pg_roles WHERE rolname = 'ops_app'`
+)
+check(principal.includes('false|false|false'), `ops_app privileges ${principal}`)
+function expectOpsDenied(sql, label) {
+  let detail = ''
+  try {
+    execFileSync(
+      `${PG}/psql`,
+      ['-h', '127.0.0.1', '-p', '55434', '-U', 'postgres', '-d', 'dcc_ops_schema_test', '-v', 'ON_ERROR_STOP=1', '-c', `BEGIN; SET LOCAL ROLE ops_app; ${sql}; COMMIT;`],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
+    )
+  } catch (error) {
+    detail = `${error.stderr || ''}\n${error.message || ''}`
+  }
+  check(/permission denied|insufficient_privilege/i.test(detail), `${label} ${detail}`)
+}
+expectOpsDenied(`INSERT INTO organizations (id, slug) VALUES ('20000000-0000-4000-8000-000000000001', 'blocked')`, 'ops_app inserted an organization')
+const visible = psqlAdmin(
+  'dcc_ops_schema_test',
+  `BEGIN; SET LOCAL ROLE ops_app; SELECT count(*) FROM organizations; ROLLBACK;`
+)
+check(Number(visible.match(/\d+/)?.[0] || 0) >= 1, 'ops_app could not read organizations')
 
 console.log(JSON.stringify({
   availabilityPersisted: true,
@@ -370,7 +448,8 @@ console.log(JSON.stringify({
   importWritten: confirmed.body.written,
   secondImportWritten: again.body.written,
   requiredHours: configured.body.coverage.requiredHours,
-  conflicts: conflicted.body.conflicts.length,
+  differentPeopleConflicts: conflicted.body.conflicts.length,
+  personalConflicts: personalView.body.conflicts.length,
 }))
 
 }

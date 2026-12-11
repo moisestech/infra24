@@ -1,7 +1,10 @@
 import {
   refusesShorterAcceptedEnd,
+  assessInstitution,
+  backupStaff,
   conflictIds,
   coverageHours,
+  coverageSweep,
   deriveActions,
   effectiveAvailability,
   planImport,
@@ -42,34 +45,56 @@ test('refuses a shorter end on an accepted, approved, or published shift', () =>
   expect(refusesShorterAcceptedEnd('published', '2026-12-12T21:00:00Z', '2026-12-12T22:00:00Z')).toBe(false)
 })
 
-test('flags overlapping accepted assignments without shortening either one', () => {
-  const assignments = [
+test('flags a personal overlap and keeps concurrent staff distinct', () => {
+  const concurrent = [
     {
       id: 'a',
-      clerkUserId: 'ada',
-      startsAt: '2026-12-09T16:00:00Z',
-      endsAt: '2026-12-09T23:00:00Z',
+      clerkUserId: 'fellow-a',
+      startsAt: '2026-12-11T16:00:00Z',
+      endsAt: '2026-12-11T20:00:00Z',
       state: 'accepted' as const,
       revision: 1,
     },
     {
       id: 'b',
-      clerkUserId: 'bea',
-      startsAt: '2026-12-09T20:00:00Z',
-      endsAt: '2026-12-09T23:00:00Z',
+      clerkUserId: 'fellow-b',
+      startsAt: '2026-12-11T18:00:00Z',
+      endsAt: '2026-12-11T23:00:00Z',
       state: 'accepted' as const,
       revision: 1,
     },
   ]
-  expect(conflictIds(assignments)).toEqual(['a', 'b'])
-  expect(assignments[0].endsAt).toBe('2026-12-09T23:00:00Z')
-  expect(coverageHours(assignments, 14).acceptedHours).toBe(10)
-  expect(coverageHours(assignments, 14).gapHours).toBe(4)
+  expect(conflictIds(concurrent)).toEqual([])
+  expect(concurrent[0].endsAt).toBe('2026-12-11T20:00:00Z')
+  const personal = [
+    concurrent[0],
+    {
+      id: 'a2',
+      clerkUserId: 'fellow-a',
+      startsAt: '2026-12-11T19:00:00Z',
+      endsAt: '2026-12-11T22:00:00Z',
+      state: 'accepted' as const,
+      revision: 1,
+    },
+  ]
+  expect(conflictIds(personal)).toEqual(['a', 'a2'])
+  const touching = [
+    concurrent[0],
+    {
+      id: 'a3',
+      clerkUserId: 'fellow-a',
+      startsAt: '2026-12-11T20:00:00Z',
+      endsAt: '2026-12-11T23:00:00Z',
+      state: 'accepted' as const,
+      revision: 1,
+    },
+  ]
+  expect(conflictIds(touching)).toEqual([])
   const proposed = coverageHours(
     [
       {
         id: 'p',
-        clerkUserId: 'ada',
+        clerkUserId: 'fellow-a',
         startsAt: '2026-12-12T16:00:00Z',
         endsAt: '2026-12-12T20:00:00Z',
         state: 'proposed',
@@ -81,7 +106,125 @@ test('flags overlapping accepted assignments without shortening either one', () 
   expect(proposed.proposedHours).toBe(4)
   expect(proposed.scheduledHours).toBe(4)
   expect(proposed.acceptedHours).toBe(0)
-  expect(proposed.gapHours).toBe(14)
+})
+
+test('covers one shared area across a New York exhibition day', () => {
+  const day = {
+    serviceDate: '2026-12-11',
+    opensAt: '11:00',
+    closesAt: '18:00',
+    timeZone: 'America/New_York',
+    requiredStaff: 1,
+  }
+  const accepted = [
+    {
+      id: 'a',
+      clerkUserId: 'fellow-a',
+      startsAt: '2026-12-11T16:00:00Z',
+      endsAt: '2026-12-11T20:00:00Z',
+      state: 'accepted' as const,
+      revision: 1,
+    },
+    {
+      id: 'b',
+      clerkUserId: 'fellow-b',
+      startsAt: '2026-12-11T20:00:00Z',
+      endsAt: '2026-12-11T23:00:00Z',
+      state: 'accepted' as const,
+      revision: 1,
+    },
+  ]
+  const covered = coverageSweep({ ...day, assignments: accepted })
+  expect(covered.requiredHours).toBe(7)
+  expect(covered.coveredHours).toBe(7)
+  expect(covered.uncoveredHours).toBe(0)
+  expect(covered.gaps).toEqual([])
+  expect(conflictIds(accepted)).toEqual([])
+  const withBackup = coverageSweep({
+    ...day,
+    assignments: [
+      ...accepted,
+      {
+        id: 'c',
+        clerkUserId: 'fellow-c',
+        startsAt: '2026-12-11T16:00:00Z',
+        endsAt: '2026-12-11T23:00:00Z',
+        state: 'available' as const,
+        revision: 1,
+      },
+    ],
+  })
+  expect(withBackup.coveredHours).toBe(covered.coveredHours)
+  expect(withBackup.scheduledHours).toBe(covered.scheduledHours)
+  const short = coverageSweep({
+    ...day,
+    assignments: [
+      accepted[0],
+      { ...accepted[1], startsAt: '2026-12-11T16:00:00Z', endsAt: '2026-12-11T20:00:00Z' },
+    ],
+  })
+  expect(short.coveredHours).toBe(4)
+  expect(short.uncoveredHours).toBe(3)
+  expect(short.gaps).toEqual([{ startsAt: '2026-12-11T20:00:00Z', endsAt: '2026-12-11T23:00:00Z' }])
+})
+
+test('keeps historical staffing and does not double a shared coverage area', () => {
+  const rooms = [
+    { id: 'room-1', coverageAreaId: 'area-1', requiredStaff: 4 },
+    { id: 'room-2', coverageAreaId: 'area-1', requiredStaff: 4 },
+  ]
+  const operatingDays = [
+    { roomId: 'room-1', serviceDate: '2026-12-11', opensAt: '11:00', closesAt: '18:00' },
+    { roomId: 'room-2', serviceDate: '2026-12-11', opensAt: '11:00', closesAt: '18:00' },
+    { roomId: 'room-1', serviceDate: '2026-12-20', opensAt: '11:00', closesAt: '18:00' },
+    { roomId: 'room-2', serviceDate: '2026-12-20', opensAt: '11:00', closesAt: '18:00' },
+  ]
+  const requirements = [
+    { coverageAreaId: 'area-1', effectiveOn: '2026-01-01', requiredStaff: 1, opensAt: '11:00', closesAt: '18:00' },
+    { coverageAreaId: 'area-1', effectiveOn: '2026-12-20', requiredStaff: 2, opensAt: '11:00', closesAt: '18:00' },
+  ]
+  const report = assessInstitution({
+    rooms,
+    operatingDays,
+    requirements,
+    assignments: [
+      {
+        id: 'a',
+        clerkUserId: 'fellow-a',
+        roomId: 'room-1',
+        startsAt: '2026-12-11T16:00:00Z',
+        endsAt: '2026-12-11T23:00:00Z',
+        state: 'accepted',
+        revision: 1,
+      },
+    ],
+    submissions: [
+      {
+        clerkUserId: 'fellow-c',
+        rules: [{ weekday: null, onDate: '2026-12-12', startsAt: '11:00', endsAt: '18:00', state: 'confirmed' as const }],
+        exceptions: [],
+      },
+    ],
+  })
+  const exhibition = report.serviceDays.find((day) => day.serviceDate === '2026-12-11')
+  const eventDay = report.serviceDays.find((day) => day.serviceDate === '2026-12-20')
+  expect(exhibition?.requiredHours).toBe(7)
+  expect(exhibition?.coveredHours).toBe(7)
+  expect(eventDay?.requiredHours).toBe(14)
+  expect(report.requiredHours).toBe(21)
+  expect(
+    backupStaff({
+      serviceDate: '2026-12-11',
+      submissions: [
+        {
+          clerkUserId: 'fellow-c',
+          rules: [{ weekday: null, onDate: '2026-12-12', startsAt: null, endsAt: null, state: 'confirmed' }],
+          exceptions: [],
+        },
+      ],
+      assignments: [],
+    })
+  ).toEqual([])
 })
 
 test('derives one action per unresolved condition and plans an idempotent import', () => {

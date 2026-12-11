@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useClerk } from '@clerk/nextjs'
 import { OPS_BUILD } from '@/lib/ops/build-info'
+import { TodayBoard, stateLabel, clock, type ServiceDay } from '@/components/ops/TodayBoard'
 
 const VIEWS = ['Today', 'Week', 'Month', 'Availability', 'Team', 'Actions', 'Attendance', 'Reports'] as const
 type View = (typeof VIEWS)[number]
@@ -10,6 +11,8 @@ type View = (typeof VIEWS)[number]
 type Assignment = {
   id: string
   clerkUserId: string
+  staffId?: string
+  staffLabel?: string
   startsAt: string
   endsAt: string
   state: string
@@ -37,8 +40,12 @@ type WorkspaceData = {
   closures: { startsOn: string; endsOn: string }[]
   assignments: Assignment[]
   availability: AvailabilityRow[]
+  identities?: { id: string; label: string; identityState: string; clerkUserId: string | null }[]
+  serviceDays?: ServiceDay[]
   coverage: {
     requiredHours: number
+    coveredHours?: number
+    uncoveredHours?: number
     acceptedHours: number
     approvedHours: number
     proposedHours: number
@@ -99,7 +106,7 @@ function weekDates(anchor: string) {
 
 export function OperationsWorkspace({ slug, commit }: { slug: string; commit: string }) {
   const { signOut } = useClerk()
-  const [view, setView] = useState<View>('Week')
+  const [view, setView] = useState<View>('Today')
   const [data, setData] = useState<WorkspaceData | null>(null)
   const [message, setMessage] = useState('Loading saved operations records.')
   const [weekAnchor, setWeekAnchor] = useState('2026-12-07')
@@ -177,26 +184,11 @@ export function OperationsWorkspace({ slug, commit }: { slug: string; commit: st
       </div>
 
       {view === 'Today' && data && (
-        <section className="mt-6 space-y-4">
-          <h2 className="text-lg font-medium">Today</h2>
-          <label className="block text-sm">
-            Day
-            <input
-              type="date"
-              aria-label="Today"
-              value={todayDate}
-              className="mt-1 w-full rounded-md border px-3 py-3"
-              onChange={(event) => setTodayDate(event.target.value)}
-            />
-          </label>
-          <ul className="space-y-2 text-sm">
-            {data.assignments.filter((item) => item.startsAt.slice(0, 10) === todayDate).map((item) => (
-              <li key={item.id} className="rounded-md border p-3">
-                {item.clerkUserId} · {item.state} · {item.startsAt.slice(11, 16)}–{item.endsAt.slice(11, 16)}
-              </li>
-            ))}
-          </ul>
-        </section>
+        <TodayBoard
+          day={(data.serviceDays || []).find((item) => item.serviceDate === todayDate) || null}
+          todayDate={todayDate}
+          onDate={(value) => setTodayDate(value)}
+        />
       )}
 
       {view === 'Month' && data && (
@@ -217,7 +209,7 @@ export function OperationsWorkspace({ slug, commit }: { slug: string; commit: st
                 {data.assignments
                   .filter((item) => item.startsAt.slice(0, 10) === day)
                   .map((item) => (
-                    <p key={item.id} className="truncate text-xs">{item.state}</p>
+                    <p key={item.id} className="truncate rounded-sm bg-yellow-100 px-1 text-xs">{stateLabel(item.state)}</p>
                   ))}
               </section>
             ))}
@@ -233,8 +225,8 @@ export function OperationsWorkspace({ slug, commit }: { slug: string; commit: st
           </p>
           <p className="text-sm leading-6">
             {data.conflicts.length > 0
-              ? `Conflicts on ${data.conflicts.length} saved assignments. Saved hours stay as entered.`
-              : 'No overlapping accepted assignments.'}
+              ? `Personal conflicts on ${data.conflicts.length} saved assignments. Saved hours stay as entered.`
+              : 'No personal conflicts.'}
           </p>
           <label className="block text-sm">
             Week of
@@ -259,12 +251,12 @@ export function OperationsWorkspace({ slug, commit }: { slug: string; commit: st
                 {data.assignments
                   .filter((item) => item.startsAt.slice(0, 10) === day)
                   .map((item) => (
-                    <article key={item.id} className="mt-2 rounded-md border p-2 text-xs leading-5">
-                      <p>{item.clerkUserId}</p>
+                    <article key={item.id} className="mt-2 rounded-md border border-yellow-300 bg-yellow-100 p-2 text-xs leading-5">
+                      <p>{item.staffLabel || item.clerkUserId}</p>
                       <p>
-                        {item.startsAt.slice(11, 16)}–{item.endsAt.slice(11, 16)}
+                        {clock(item.startsAt)}–{clock(item.endsAt)}
                       </p>
-                      <p>{item.state}{data.conflicts.includes(item.id) ? ' · conflict' : ''}</p>
+                      <p>{stateLabel(item.state)}{data.conflicts.includes(item.id) ? ' · conflict' : ''}</p>
                     </article>
                   ))}
               </section>
@@ -370,6 +362,21 @@ export function OperationsWorkspace({ slug, commit }: { slug: string; commit: st
               </li>
             ))}
           </ul>
+          {coordinator && (
+            <form
+              className="space-y-3"
+              onSubmit={(event) => {
+                event.preventDefault()
+                const form = new FormData(event.currentTarget)
+                void submit({ action: 'register-fellow', label: String(form.get('label') || '') }, 'Pending fellow registered.')
+              }}
+            >
+              <h3 className="text-base font-medium">Register a fellow</h3>
+              <p className="text-sm leading-6">This stays pending until that person signs up. It does not create a login.</p>
+              <input name="label" aria-label="Pending fellow" placeholder="fellow-c" className="w-full rounded-md border px-3 py-3" />
+              <button type="submit" className="rounded-md border px-4 py-3 text-sm">Register fellow</button>
+            </form>
+          )}
           {coordinator && (
             <form
               className="space-y-3"

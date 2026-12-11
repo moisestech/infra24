@@ -1,11 +1,15 @@
 import {
   refusesShorterAcceptedEnd as refusesShorterAcceptedEndCore,
+  assessInstitution as assessInstitutionCore,
+  backupStaff as backupStaffCore,
   conflictIds as conflictIdsCore,
   coverageHours as coverageHoursCore,
+  coverageSweep as coverageSweepCore,
   dateInRange as dateInRangeCore,
   deriveActions as deriveActionsCore,
   effectiveAvailability as effectiveAvailabilityCore,
   hoursBetween as hoursBetweenCore,
+  nextHandoff as nextHandoffCore,
   overlapping as overlappingCore,
   planImport as planImportCore,
   weekdayOf as weekdayOfCore,
@@ -15,6 +19,7 @@ import {
 export type AvailabilityState = 'unknown' | 'tentative' | 'confirmed' | 'unavailable'
 
 export type AssignmentState =
+  | 'available'
   | 'proposed'
   | 'accepted'
   | 'approved'
@@ -23,6 +28,7 @@ export type AssignmentState =
   | 'declined'
   | 'cancelled'
   | 'replaced'
+  | 'disputed'
 
 export type AvailabilityRule = {
   weekday: number | null
@@ -41,6 +47,10 @@ export type AvailabilityException = {
 export type Assignment = {
   id: string
   clerkUserId: string
+  staffId?: string
+  staffLabel?: string
+  coverageAreaId?: string
+  roomId?: string
   startsAt: string
   endsAt: string
   state: AssignmentState
@@ -51,11 +61,14 @@ export type ActionItem = { key: string; label: string }
 
 export type Coverage = {
   requiredHours: number
+  coveredHours: number
+  uncoveredHours: number
   acceptedHours: number
   approvedHours: number
   proposedHours: number
   scheduledHours: number
   gapHours: number
+  gaps: { startsAt: string; endsAt: string }[]
 }
 
 export function refusesShorterAcceptedEnd(state: string, currentEnd: string, nextEnd: string): boolean {
@@ -93,6 +106,34 @@ export function conflictIds(assignments: Assignment[]): string[] {
 
 export function coverageHours(assignments: Assignment[], requiredHours: number): Coverage {
   return coverageHoursCore(assignments, requiredHours)
+}
+
+export function coverageSweep(input: {
+  serviceDate: string
+  opensAt: string
+  closesAt: string
+  timeZone?: string
+  requiredStaff?: number
+  assignments?: Assignment[]
+}): Coverage {
+  return coverageSweepCore(input)
+}
+
+export function assessInstitution(input: Record<string, unknown>) {
+  return assessInstitutionCore(input)
+}
+
+export function backupStaff(input: {
+  serviceDate: string
+  submissions?: { staffId?: string; clerkUserId?: string; rules?: AvailabilityRule[]; exceptions?: AvailabilityException[] }[]
+  assignments?: Assignment[]
+  closures?: { startsOn: string; endsOn: string }[]
+}): string[] {
+  return backupStaffCore(input)
+}
+
+export function nextHandoff(blocks: { kind: string; startsAt: string; endsAt: string; staffId: string }[]) {
+  return nextHandoffCore(blocks)
 }
 
 export function deriveActions(input: {
