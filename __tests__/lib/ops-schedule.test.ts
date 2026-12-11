@@ -1,5 +1,6 @@
 import {
   refusesShorterAcceptedEnd,
+  approvedHoursReport,
   assessInstitution,
   backupStaff,
   conflictIds,
@@ -225,6 +226,150 @@ test('keeps historical staffing and does not double a shared coverage area', () 
       assignments: [],
     })
   ).toEqual([])
+})
+
+test('keeps independently staffed rooms separate from a shared coverage area', () => {
+  const rooms = [
+    { id: 'room-1', requiredStaff: 1 },
+    { id: 'room-2', requiredStaff: 1 },
+  ]
+  const operatingDays = rooms.flatMap((room) => [
+    { roomId: room.id, serviceDate: '2026-12-11', opensAt: '11:00', closesAt: '18:00' },
+  ])
+  const fullDay = {
+    startsAt: '2026-12-11T16:00:00Z',
+    endsAt: '2026-12-11T23:00:00Z',
+    state: 'accepted' as const,
+    revision: 1,
+  }
+  const oneRoom = assessInstitution({
+    rooms,
+    operatingDays,
+    assignments: [{ ...fullDay, id: 'room-1-a', clerkUserId: 'fellow-a', roomId: 'room-1' }],
+  })
+  expect(oneRoom.requiredHours).toBe(14)
+  expect(oneRoom.coveredHours).toBe(7)
+  expect(oneRoom.uncoveredHours).toBe(7)
+  const roomTwo = oneRoom.serviceDays.find((day) => day.coverageAreaId === 'room-2')
+  expect(roomTwo?.coveredHours).toBe(0)
+  expect(roomTwo?.uncoveredHours).toBe(7)
+
+  const excess = assessInstitution({
+    rooms,
+    operatingDays,
+    assignments: [
+      { ...fullDay, id: 'room-1-a', clerkUserId: 'fellow-a', roomId: 'room-1' },
+      { ...fullDay, id: 'room-1-b', clerkUserId: 'fellow-b', roomId: 'room-1' },
+    ],
+  })
+  expect(excess.coveredHours).toBe(7)
+  expect(excess.serviceDays.find((day) => day.coverageAreaId === 'room-2')?.coveredHours).toBe(0)
+
+  const doubled = [
+    { ...fullDay, id: 'room-1-a', clerkUserId: 'fellow-a', roomId: 'room-1' },
+    { ...fullDay, id: 'room-2-a', clerkUserId: 'fellow-a', roomId: 'room-2' },
+  ]
+  expect(conflictIds(doubled).sort()).toEqual(['room-1-a', 'room-2-a'])
+
+  const handoff = assessInstitution({
+    rooms: [{ id: 'room-1', requiredStaff: 1 }],
+    operatingDays: [{ roomId: 'room-1', serviceDate: '2026-12-11', opensAt: '11:00', closesAt: '18:00' }],
+    assignments: [
+      {
+        id: 'am',
+        clerkUserId: 'fellow-a',
+        roomId: 'room-1',
+        startsAt: '2026-12-11T16:00:00Z',
+        endsAt: '2026-12-11T20:00:00Z',
+        state: 'accepted',
+        revision: 1,
+      },
+      {
+        id: 'pm',
+        clerkUserId: 'fellow-b',
+        roomId: 'room-1',
+        startsAt: '2026-12-11T20:00:00Z',
+        endsAt: '2026-12-11T23:00:00Z',
+        state: 'accepted',
+        revision: 1,
+      },
+    ],
+  })
+  expect(handoff.coveredHours).toBe(7)
+  expect(conflictIds([
+    {
+      id: 'am',
+      clerkUserId: 'fellow-a',
+      startsAt: '2026-12-11T16:00:00Z',
+      endsAt: '2026-12-11T20:00:00Z',
+      state: 'accepted',
+      revision: 1,
+    },
+    {
+      id: 'pm',
+      clerkUserId: 'fellow-b',
+      startsAt: '2026-12-11T20:00:00Z',
+      endsAt: '2026-12-11T23:00:00Z',
+      state: 'accepted',
+      revision: 1,
+    },
+  ])).toEqual([])
+
+  const ignored = assessInstitution({
+    rooms: [{ id: 'room-1', requiredStaff: 2 }],
+    operatingDays: [{ roomId: 'room-1', serviceDate: '2026-12-11', opensAt: '11:00', closesAt: '18:00' }],
+    assignments: [
+      { ...fullDay, id: 'kept', clerkUserId: 'fellow-a', roomId: 'room-1' },
+      { ...fullDay, id: 'backup', clerkUserId: 'fellow-c', roomId: 'room-1', state: 'available' },
+      { ...fullDay, id: 'proposed', clerkUserId: 'fellow-d', roomId: 'room-1', state: 'proposed' },
+      { ...fullDay, id: 'cancelled', clerkUserId: 'fellow-e', roomId: 'room-1', state: 'cancelled' },
+      { ...fullDay, id: 'declined', clerkUserId: 'fellow-f', roomId: 'room-1', state: 'declined' },
+      { ...fullDay, id: 'replaced', clerkUserId: 'fellow-g', roomId: 'room-1', state: 'replaced' },
+    ],
+  })
+  expect(ignored.requiredHours).toBe(14)
+  expect(ignored.coveredHours).toBe(7)
+  expect(ignored.uncoveredHours).toBe(7)
+})
+
+test('measures New York daylight-saving windows in elapsed time', () => {
+  const window = { opensAt: '00:00', closesAt: '07:00', timeZone: 'America/New_York', requiredStaff: 1, assignments: [] }
+  expect(coverageSweep({ ...window, serviceDate: '2026-03-08' }).requiredHours).toBe(6)
+  expect(coverageSweep({ ...window, serviceDate: '2026-11-01' }).requiredHours).toBe(8)
+  expect(coverageSweep({ ...window, serviceDate: '2026-06-15' }).requiredHours).toBe(7)
+})
+
+test('exports approved working hours without scheduled assignment hours', () => {
+  const report = approvedHoursReport(
+    [
+      {
+        clerkUserId: 'fellow-a',
+        activity: 'opening',
+        startedAt: '2026-12-12T16:00:00Z',
+        endedAt: '2026-12-12T20:00:00Z',
+        reviewState: 'approved',
+      },
+      {
+        clerkUserId: 'fellow-a',
+        activity: 'shift',
+        startedAt: '2026-12-12T20:00:00Z',
+        endedAt: '2026-12-12T22:00:00Z',
+        reviewState: 'submitted',
+      },
+      {
+        clerkUserId: 'fellow-b',
+        activity: 'technical',
+        startedAt: '2026-11-30T16:00:00Z',
+        endedAt: '2026-11-30T20:00:00Z',
+        reviewState: 'approved',
+      },
+    ],
+    '2026-12-01',
+    '2026-12-31'
+  )
+  expect(report).toEqual([{ person: 'fellow-a', hours: 4, records: 1 }])
+  const syntheticRate = 12.5
+  expect(report[0].hours * syntheticRate).toBe(50)
 })
 
 test('derives one action per unresolved condition and plans an idempotent import', () => {

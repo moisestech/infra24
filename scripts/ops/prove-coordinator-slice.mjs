@@ -54,7 +54,11 @@ execFileSync(
   ['-h', '127.0.0.1', '-p', '55434', '-U', 'postgres', '-d', 'dcc_ops_schema_test', '-v', 'ON_ERROR_STOP=1', '-f', new URL('../../supabase/staged/20261208120000_institutional_operations.sql', import.meta.url).pathname],
   { encoding: 'utf8' }
 )
-for (const file of ['20261211130000_ops06b_coverage_and_identity.sql', '20261211140000_ops06b_role_and_principal.sql']) {
+for (const file of [
+  '20261211130000_ops06b_coverage_and_identity.sql',
+  '20261211140000_ops06b_role_and_principal.sql',
+  '20261211150000_ops06d_tenant_rls.sql',
+]) {
   execFileSync(
     `${PG}/psql`,
     ['-h', '127.0.0.1', '-p', '55434', '-U', 'postgres', '-d', 'dcc_ops_schema_test', '-v', 'ON_ERROR_STOP=1', '-f', new URL(`../../supabase/staged/${file}`, import.meta.url).pathname],
@@ -436,6 +440,45 @@ const visible = psqlAdmin(
 )
 check(Number(visible.match(/\d+/)?.[0] || 0) >= 1, 'ops_app could not read organizations')
 
+const submittedHours = await call('fellow-one', 'POST', {
+  action: 'working-hours',
+  subjectId: 'fellow-one',
+  activity: 'opening',
+  startedAt: '2026-12-12T16:00:00Z',
+  endedAt: '2026-12-12T20:00:00Z',
+})
+check(submittedHours.status === 201, `fellow hours were not recorded ${submittedHours.status}`)
+const foreignHours = await call('fellow-one', 'POST', {
+  action: 'working-hours',
+  subjectId: 'fellow-two',
+  activity: 'shift',
+  startedAt: '2026-12-12T16:00:00Z',
+  endedAt: '2026-12-12T18:00:00Z',
+})
+check(foreignHours.status === 403, 'fellow recorded another person')
+const pendingHours = await call('fellow-one', 'POST', {
+  action: 'working-hours',
+  subjectId: 'fellow-one',
+  activity: 'break',
+  startedAt: '2026-12-12T20:00:00Z',
+  endedAt: '2026-12-12T21:00:00Z',
+})
+check(pendingHours.status === 201, 'pending hours were not recorded')
+const approvedHours = await call('coordinator-a', 'POST', {
+  action: 'approve-hours',
+  hoursId: submittedHours.body.id,
+})
+check(approvedHours.status === 200 && approvedHours.body.reviewState === 'approved', 'hours were not approved')
+const exportedHours = await call('coordinator-a', 'POST', {
+  action: 'export-hours',
+  startsOn: '2026-12-01',
+  endsOn: '2026-12-31',
+})
+check(exportedHours.status === 200 && exportedHours.body.source === 'approved-working-hours', 'hours export was not approved hours')
+check(exportedHours.body.report.length === 1 && exportedHours.body.report[0].hours === 4, `approved hours export ${JSON.stringify(exportedHours.body.report)}`)
+const reviewerExport = await call('reviewer-one', 'POST', { action: 'export-hours', startsOn: '2026-12-01', endsOn: '2026-12-31' })
+check(reviewerExport.status === 403, 'reviewer exported hours')
+
 console.log(JSON.stringify({
   availabilityPersisted: true,
   assignmentId: proposed.body.id,
@@ -450,6 +493,7 @@ console.log(JSON.stringify({
   requiredHours: configured.body.coverage.requiredHours,
   differentPeopleConflicts: conflicted.body.conflicts.length,
   personalConflicts: personalView.body.conflicts.length,
+  approvedHours: exportedHours.body.report[0].hours,
 }))
 
 }

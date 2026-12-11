@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useClerk } from '@clerk/nextjs'
 import { OPS_BUILD } from '@/lib/ops/build-info'
+import { AccessNotice, HoursReview } from '@/components/ops/HoursReview'
 import { TodayBoard, stateLabel, clock, type ServiceDay } from '@/components/ops/TodayBoard'
+import { approvedHoursReport } from '@/lib/ops/schedule'
 
 const VIEWS = ['Today', 'Week', 'Month', 'Availability', 'Team', 'Actions', 'Attendance', 'Reports'] as const
 type View = (typeof VIEWS)[number]
@@ -152,7 +154,7 @@ export function OperationsWorkspace({ slug, commit }: { slug: string; commit: st
 
   return (
     <main className="mx-auto min-h-screen max-w-5xl overflow-x-hidden px-4 py-6">
-      <p className="text-sm text-neutral-500">DMINTI institutional operations</p>
+      <p className="text-sm text-neutral-500">{slug} institutional operations</p>
       <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Coordinator workspace</h1>
         <button
@@ -183,12 +185,28 @@ export function OperationsWorkspace({ slug, commit }: { slug: string; commit: st
         ))}
       </div>
 
-      {view === 'Today' && data && (
-        <TodayBoard
-          day={(data.serviceDays || []).find((item) => item.serviceDate === todayDate) || null}
-          todayDate={todayDate}
-          onDate={(value) => setTodayDate(value)}
+      {!data && (
+        <AccessNotice
+          kind={message.startsWith('Loading') ? 'loading' : 'denied'}
+          message={message.startsWith('Loading') ? 'Loading saved operations records.' : message || 'Request denied'}
         />
+      )}
+
+      {view === 'Today' && data && (
+        <>
+          <TodayBoard
+            day={(data.serviceDays || []).find((item) => item.serviceDate === todayDate) || null}
+            todayDate={todayDate}
+            onDate={(value) => setTodayDate(value)}
+          />
+          <HoursReview
+            records={data.workingHours}
+            coordinator={coordinator}
+            onApprove={(hoursId) => {
+              void submit({ action: 'approve-hours', hoursId }, 'Working hours approved.')
+            }}
+          />
+        </>
       )}
 
       {view === 'Month' && data && (
@@ -814,6 +832,14 @@ export function OperationsWorkspace({ slug, commit }: { slug: string; commit: st
           </p>
           <p className="text-sm leading-6">
             Gap {data.coverage.gapHours}h · Conflicts {data.conflicts.length}
+          </p>
+          <p className="text-sm leading-6">
+            Approved working hours this month:{' '}
+            {approvedHoursReport(data.workingHours, `${monthAnchor.slice(0, 7)}-01`, `${monthAnchor.slice(0, 7)}-31`).reduce(
+              (sum, item) => sum + item.hours,
+              0
+            )}
+            h. Scheduled assignment hours are not included.
           </p>
           <button
             type="button"

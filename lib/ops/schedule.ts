@@ -8,7 +8,9 @@ import {
   dateInRange as dateInRangeCore,
   deriveActions as deriveActionsCore,
   effectiveAvailability as effectiveAvailabilityCore,
+  approvedHoursReport as approvedHoursReportCore,
   hoursBetween as hoursBetweenCore,
+  serviceDateOf as serviceDateOfCore,
   nextHandoff as nextHandoffCore,
   overlapping as overlappingCore,
   planImport as planImportCore,
@@ -154,4 +156,17 @@ export function planImport(
 
 export function withActiveIdentities<T extends { identity: string | null }>(activeIds: string[], rows: T[]): T[] {
   return withActiveIdentitiesCore(activeIds, rows)
+}
+
+export function serviceDateOf(iso: string, timeZone?: string) {
+  return serviceDateOfCore(iso, timeZone)
+}
+
+export function approvedHoursReport(
+  records: { reviewState?: string; startedAt: string; endedAt: string; staffLabel?: string; clerkUserId?: string; staffId?: string; activity?: string }[],
+  startsOn: string,
+  endsOn: string,
+  timeZone?: string
+) {
+  return approvedHoursReportCore(records, startsOn, endsOn, timeZone)
 }
