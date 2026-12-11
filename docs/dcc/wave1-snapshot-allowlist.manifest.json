@@ -1,0 +1,22 @@
+{
+  "batch_id": "00000000-0000-4000-8000-0000000000a1",
+  "digest": "97885e78347180f8d9ded86691fc3b80dcbafcdcbbe79423e7fd7995fb391c29",
+  "entries": [
+    {
+      "approval_state": "unapproved",
+      "batch_id": "00000000-0000-4000-8000-0000000000a1",
+      "dependency_status": "unknown",
+      "destination_ref": null,
+      "destination_sha256": null,
+      "disposition": "ARCHIVE",
+      "evidence_basis": "none",
+      "evidence_state": "missing",
+      "lifecycle": "inventoried",
+      "rollback_ref": null,
+      "source_key": "appSYNTHSNAP00001/tblSYNTHSNAP00001/recSYNTHSNAP00001",
+      "source_sha256": null,
+      "source_status_stale": false
+    }
+  ],
+  "manifest_version": 1
+}
