@@ -198,6 +198,15 @@ export function OperationsWorkspace({ slug, commit }: { slug: string; commit: st
             day={(data.serviceDays || []).find((item) => item.serviceDate === todayDate) || null}
             todayDate={todayDate}
             onDate={(value) => setTodayDate(value)}
+            nowIso={new Date().toISOString()}
+            openingRecorded={data.checklists.some((item) => item.serviceDate === todayDate && item.kind === 'opening')}
+            maintenance={data.incidents.filter((item) => item.state === 'open').map((item) => ({ id: item.id, summary: item.summary }))}
+            attendanceCount={(() => {
+              const events = data.attendance.filter((item) => item.recordedAt.slice(0, 10) === todayDate)
+              if (events.length === 0) return null
+              const reversed = new Set(events.map((item) => item.reversesEventId).filter(Boolean))
+              return events.reduce((sum, item) => (item.reversesEventId || reversed.has(item.id) ? sum : sum + item.entries), 0)
+            })()}
           />
           <HoursReview
             records={data.workingHours}
@@ -206,6 +215,67 @@ export function OperationsWorkspace({ slug, commit }: { slug: string; commit: st
               void submit({ action: 'approve-hours', hoursId }, 'Working hours approved.')
             }}
           />
+          <form
+            className="mt-6 space-y-2"
+            onSubmit={(event) => {
+              event.preventDefault()
+              const form = new FormData(event.currentTarget)
+              void submit(
+                {
+                  action: 'working-hours',
+                  subjectId: data.actorId,
+                  activity: String(form.get('activity') || 'shift'),
+                  startedAt: `${todayDate}T16:00:00Z`,
+                  endedAt: `${todayDate}T20:00:00Z`,
+                },
+                'Working hours submitted.'
+              )
+            }}
+          >
+            <h2 className="text-lg font-medium">Submit working hours</h2>
+            <select name="activity" aria-label="Activity" className="w-full rounded-md border px-3 py-3" defaultValue="shift">
+              <option value="opening">Opening</option>
+              <option value="shift">Shift coverage</option>
+              <option value="break">Break</option>
+              <option value="technical">Technical support</option>
+              <option value="coordination">Coordination</option>
+            </select>
+            <button type="submit" className="rounded-md border px-4 py-3 text-sm">Submit hours</button>
+          </form>
+          <form
+            className="space-y-2"
+            onSubmit={(event) => {
+              event.preventDefault()
+              const form = new FormData(event.currentTarget)
+              void submit(
+                {
+                  action: 'attendance',
+                  roomId: String(form.get('roomId') || data.rooms[0]?.id || ''),
+                  entries: Number(form.get('entries') || 1),
+                },
+                'Attendance recorded.'
+              )
+            }}
+          >
+            <h2 className="text-lg font-medium">Attendance count</h2>
+            <input name="entries" type="number" min={1} aria-label="Entries" defaultValue={1} className="w-full rounded-md border px-3 py-3" />
+            <button type="submit" className="rounded-md border px-4 py-3 text-sm">Record entries</button>
+          </form>
+          {coordinator && (
+            <div className="space-y-2">
+              <button
+                type="button"
+                className="rounded-md border px-4 py-3 text-sm"
+                onClick={() => {
+                  const roomId = data.rooms[0]?.id
+                  if (!roomId) return
+                  void submit({ action: 'checklist', roomId, serviceDate: todayDate, kind: 'opening' }, 'Opening checklist saved.')
+                }}
+              >
+                Save opening checklist
+              </button>
+            </div>
+          )}
         </>
       )}
 

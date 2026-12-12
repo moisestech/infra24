@@ -2,7 +2,7 @@
 
 This runbook is not authorized for execution. No hosted SQL, DNS edit, Clerk invitation, credential change, or production deployment was performed.
 
-`vercel.json` ignores every Git branch except `local/dminti-ops-consolidation`. This branch does not deploy. That ignore command was not changed. One production deployment authority remains that branch after a separate merge approval.
+`vercel.json` `ignoreCommand` exits 0 for `local/dminti-ops-consolidation` and exits 1 for every other branch. On Vercel, exit 0 skips the build and exit 1 proceeds, so a push of any other branch, including this one, would build. That command was not changed. Do not push this branch. Production deploy authority stays a separate approval.
 
 ## Before any hosted change
 

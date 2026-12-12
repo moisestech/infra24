@@ -37,6 +37,21 @@ function fails(database, statement) {
   }
 }
 
+function runtime(database, statement) {
+  return execFileSync(`${PG}/psql`, ['-h', '127.0.0.1', '-p', '55434', '-U', 'ops_runtime', '-d', database, '-v', 'ON_ERROR_STOP=1', '-c', statement], {
+    encoding: 'utf8',
+  })
+}
+
+function runtimeFails(database, statement) {
+  try {
+    runtime(database, statement)
+    return ''
+  } catch (error) {
+    return `${error.stderr || ''}\n${error.message || ''}`
+  }
+}
+
 try {
   execFileSync(`${PG}/pg_isready`, ['-h', '127.0.0.1', '-p', '55434'], { stdio: 'ignore' })
 } catch {
@@ -107,6 +122,7 @@ for (const name of [
   'supabase/staged/20261211130000_ops06b_coverage_and_identity.sql',
   'supabase/staged/20261211140000_ops06b_role_and_principal.sql',
   'supabase/staged/20261211150000_ops06d_tenant_rls.sql',
+  'supabase/staged/20261212100000_ops06e_runtime_principal.sql',
 ]) {
   file('dcc_ops_fresh', new URL(`../../${name}`, import.meta.url).pathname)
 }
@@ -136,20 +152,22 @@ sql(
      ('${orgA}', 'reviewer-one', 'viewer', true),
      ('${orgB}', 'coordinator-c', 'coordinator', true);`
 )
-const visibleA = sql(
+const visibleA = runtime(
   'dcc_ops_fresh',
   `BEGIN;
-   SELECT set_config('ops.org_id', '${orgA}', true);
    SET LOCAL ROLE ops_app;
+   SELECT session_user;
+   SELECT set_config('ops.org_id', '${orgA}', true);
    SELECT count(*) FROM institutional_rooms;
    COMMIT;`
 )
+check(visibleA.includes('ops_runtime'), `session user was not ops_runtime\n${visibleA}`)
 check(visibleA.match(/\n\s*1\s*\n/), `tenant A room count was not 1\n${visibleA}`)
-const reused = sql(
+const reused = runtime(
   'dcc_ops_fresh',
   `BEGIN;
-   SELECT set_config('ops.org_id', '${orgA}', true);
    SET LOCAL ROLE ops_app;
+   SELECT set_config('ops.org_id', '${orgA}', true);
    SELECT count(*) FROM institutional_rooms;
    COMMIT;
    BEGIN;
@@ -159,39 +177,39 @@ const reused = sql(
    COMMIT;`
 )
 check(/\n\s*1\s*\n[\s\S]*\n\s*0\s*\n/.test(reused), `reused connection kept the previous tenant\n${reused}`)
-const visibleB = sql(
+const visibleB = runtime(
   'dcc_ops_fresh',
   `BEGIN;
-   SELECT set_config('ops.org_id', '${orgB}', true);
    SET LOCAL ROLE ops_app;
+   SELECT set_config('ops.org_id', '${orgB}', true);
    SELECT count(*) FROM institutional_rooms;
    COMMIT;`
 )
 check(visibleB.match(/\n\s*1\s*\n/), `tenant B room count was not 1\n${visibleB}`)
-const forged = fails(
+const forged = runtimeFails(
   'dcc_ops_fresh',
   `BEGIN;
-   SELECT set_config('ops.org_id', '${orgA}', true);
    SET LOCAL ROLE ops_app;
+   SELECT set_config('ops.org_id', '${orgA}', true);
    INSERT INTO institutional_rooms (org_id, venue_id, name) VALUES ('${orgB}', '${venueB}', 'forged');
    COMMIT;`
 )
 check(/row-level security|permission denied|cross-tenant/i.test(forged), `forged organization insert was allowed ${forged}`)
-const crossed = fails(
+const crossed = runtimeFails(
   'dcc_ops_fresh',
   `BEGIN;
-   SELECT set_config('ops.org_id', '${orgA}', true);
    SET LOCAL ROLE ops_app;
+   SELECT set_config('ops.org_id', '${orgA}', true);
    INSERT INTO institutional_shift_assignments (org_id, room_id, starts_at, ends_at, state)
    VALUES ('${orgA}', '${roomB}', '2026-12-11T16:00:00Z', '2026-12-11T20:00:00Z', 'proposed');
    COMMIT;`
 )
 check(/cross-tenant/i.test(crossed), `cross-tenant room reference was allowed ${crossed}`)
-const sameOrg = sql(
+const sameOrg = runtime(
   'dcc_ops_fresh',
   `BEGIN;
-   SELECT set_config('ops.org_id', '${orgA}', true);
    SET LOCAL ROLE ops_app;
+   SELECT set_config('ops.org_id', '${orgA}', true);
    INSERT INTO institutional_shift_assignments (org_id, room_id, starts_at, ends_at, state)
    VALUES ('${orgA}', '${roomA}', '2026-12-11T16:00:00Z', '2026-12-11T20:00:00Z', 'proposed');
    COMMIT;`

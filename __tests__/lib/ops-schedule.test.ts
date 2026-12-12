@@ -1,6 +1,9 @@
 import {
   refusesShorterAcceptedEnd,
   approvedHoursReport,
+  currentFellow,
+  netAttendance,
+  weeklyReport,
   assessInstitution,
   backupStaff,
   conflictIds,
@@ -370,6 +373,41 @@ test('exports approved working hours without scheduled assignment hours', () => 
   expect(report).toEqual([{ person: 'fellow-a', hours: 4, records: 1 }])
   const syntheticRate = 12.5
   expect(report[0].hours * syntheticRate).toBe(50)
+})
+
+test('keeps attendance, coverage, and approved hours in one weekly report', () => {
+  const fellow = currentFellow(
+    [
+      { kind: 'confirmed', label: 'fellow-a', startsAt: '2026-12-11T16:00:00Z', endsAt: '2026-12-11T20:00:00Z' },
+      { kind: 'backup', label: 'fellow-c', startsAt: '2026-12-11T16:00:00Z', endsAt: '2026-12-11T23:00:00Z' },
+    ],
+    '2026-12-11T18:00:00Z'
+  )
+  expect(fellow?.label).toBe('fellow-a')
+  expect(
+    netAttendance([
+      { id: 'count', entries: 12, reversesEventId: null },
+      { id: 'retry', entries: 12, reversesEventId: null },
+      { id: 'reversal', entries: 12, reversesEventId: 'count' },
+    ])
+  ).toBe(12)
+  const report = weeklyReport({
+    days: [
+      { serviceDate: '2026-12-11', missingCount: false, uncoveredHours: 0, handoff: { at: '2026-12-11T20:00:00Z' } },
+      { serviceDate: '2026-12-12', missingCount: true, uncoveredHours: 3, handoff: null },
+    ],
+    attendance: [
+      { id: 'count', roomId: 'room-1', recordedAt: '2026-12-11T18:00:00Z', entries: 12, reversesEventId: null },
+      { id: 'reversal', roomId: 'room-1', recordedAt: '2026-12-11T19:00:00Z', entries: 12, reversesEventId: 'count' },
+    ],
+    incidents: [{ id: 'maint', summary: 'Projector lamp', state: 'open' }, { id: 'done', summary: 'Closed', state: 'resolved' }],
+    approved: [{ person: 'fellow-a', hours: 4, records: 1 }],
+  })
+  expect(report.days[0].entries).toBe(0)
+  expect(report.days[1].missingCount).toBe(true)
+  expect(report.days[1].uncoveredHours).toBe(3)
+  expect(report.maintenance).toEqual([{ id: 'maint', summary: 'Projector lamp' }])
+  expect((report.approvedHours[0] as { hours: number }).hours).toBe(4)
 })
 
 test('derives one action per unresolved condition and plans an idempotent import', () => {

@@ -33,11 +33,22 @@ export function TodayBoard({
   day,
   todayDate,
   onDate,
+  nowIso,
+  openingRecorded = false,
+  maintenance = [],
+  attendanceCount = null,
 }: {
   day: ServiceDay | null
   todayDate: string
   onDate: (value: string) => void
+  nowIso?: string
+  openingRecorded?: boolean
+  maintenance?: { id: string; summary: string }[]
+  attendanceCount?: number | null
 }) {
+  const current = day && nowIso
+    ? day.blocks.find((block) => block.kind === 'confirmed' && block.startsAt <= nowIso && nowIso < block.endsAt)
+    : null
   return (
     <section className="mt-6 space-y-4">
       <h2 className="text-lg font-medium">Today</h2>
@@ -55,7 +66,11 @@ export function TodayBoard({
       {day && (
         <>
           <p className="text-sm leading-6">
-            Confirmed coverage {day.coveredHours}h of {day.requiredHours}h. Uncovered {day.uncoveredHours}h.
+            Current fellow {current ? current.label : 'none'}. Confirmed coverage {day.coveredHours}h of {day.requiredHours}h. Uncovered {day.uncoveredHours}h.
+          </p>
+          <p className="text-sm leading-6">Opening checklist {openingRecorded ? 'recorded' : 'missing'}.</p>
+          <p className="text-sm leading-6">
+            Attendance {attendanceCount == null ? 'unknown' : attendanceCount}.
           </p>
           <p className="text-sm leading-6">
             {day.handoff
@@ -95,6 +110,18 @@ export function TodayBoard({
               <ul className="list-none pl-0 text-sm leading-6">
                 {day.backups.map((person) => (
                   <li key={person.staffId}>{person.label} · Backup</li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div>
+            <h3 className="text-base font-medium">Maintenance and equipment</h3>
+            {maintenance.length === 0 ? (
+              <p className="text-sm leading-6">None.</p>
+            ) : (
+              <ul className="list-none pl-0 text-sm leading-6">
+                {maintenance.map((item) => (
+                  <li key={item.id}>{item.summary}</li>
                 ))}
               </ul>
             )}

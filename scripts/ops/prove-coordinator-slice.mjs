@@ -1,11 +1,11 @@
 import { execFileSync } from 'child_process'
 import { writeFileSync } from 'fs'
-import { closeOpsPool, countSubmissions } from '../../lib/ops/local-store.mjs'
+import { closeOpsPool } from '../../lib/ops/local-store.mjs'
 import { handleOperations } from '../../lib/ops/operations-handler.mjs'
 
 const PG = '/opt/homebrew/opt/postgresql@17/bin'
 const DATA = '/tmp/dcc-ops-pg17'
-process.env.OPS_DATABASE_URL = 'postgresql://postgres@127.0.0.1:55434/dcc_ops_schema_test'
+process.env.OPS_DATABASE_URL = 'postgresql://ops_runtime@127.0.0.1:55434/dcc_ops_schema_test'
 
 const org = '10000000-0000-4000-8000-000000000001'
 const other = '10000000-0000-4000-8000-000000000009'
@@ -26,6 +26,14 @@ function check(condition, message) {
 
 async function call(userId, method, body) {
   return handleOperations({ userId, orgKey: 'dminti', method, body })
+}
+
+function submissionCount(orgId, sourceKey) {
+  const text = psqlAdmin(
+    'dcc_ops_schema_test',
+    `SELECT count(*) FROM institutional_availability_submissions WHERE org_id = '${orgId}' AND source_key = '${sourceKey}'`
+  )
+  return Number(text.match(/\n\s*(\d+)\s*\n/)?.[1] || 0)
 }
 
 try {
@@ -58,6 +66,7 @@ for (const file of [
   '20261211130000_ops06b_coverage_and_identity.sql',
   '20261211140000_ops06b_role_and_principal.sql',
   '20261211150000_ops06d_tenant_rls.sql',
+  '20261212100000_ops06e_runtime_principal.sql',
 ]) {
   execFileSync(
     `${PG}/psql`,
@@ -96,7 +105,7 @@ check(
   reloaded.body.availability.some((row) => row.sourceKey === 'synthetic-weekend'),
   'availability did not persist after reload'
 )
-check((await countSubmissions(org, 'synthetic-weekend')) === 1, 'availability count changed')
+check((await submissionCount(org, 'synthetic-weekend')) === 1, 'availability count changed')
 const editedAvailability = (await call('coordinator-b', 'POST', {
   action: 'availability',
   subjectId: 'fellow-one',
@@ -107,7 +116,7 @@ const editedAvailability = (await call('coordinator-b', 'POST', {
   state: 'tentative',
 }))
 check(editedAvailability.status === 200 && editedAvailability.body.updated === true, 'availability was not updated')
-check((await countSubmissions(org, 'synthetic-weekend')) === 1, 'availability update duplicated the source key')
+check((await submissionCount(org, 'synthetic-weekend')) === 1, 'availability update duplicated the source key')
 
 const hours = (await call('coordinator-a', 'POST', {
   action: 'operating-day',
@@ -370,7 +379,7 @@ const importFile = {
 }
 writeFileSync('/tmp/dcc-ops-import.json', JSON.stringify(importFile))
 const localFile = JSON.parse(execFileSync('cat', ['/tmp/dcc-ops-import.json'], { encoding: 'utf8' }))
-const beforeImport = (await countSubmissions(org, 'weekday-mon'))
+const beforeImport = (await submissionCount(org, 'weekday-mon'))
 const remote = (await call('coordinator-a', 'POST', {
   action: 'import-confirm',
   confirm: true,
@@ -380,7 +389,7 @@ const remote = (await call('coordinator-a', 'POST', {
 check(remote.status === 400, 'remote import was accepted')
 const preview = (await call('coordinator-a', 'POST', { action: 'import-preview', ...localFile }))
 check(preview.status === 200 && preview.body.written === 0, 'preview wrote rows')
-check((await countSubmissions(org, 'weekday-mon')) === beforeImport, 'preview changed the database')
+check((await submissionCount(org, 'weekday-mon')) === beforeImport, 'preview changed the database')
 check(preview.body.provenance === 'local-synthetic.json', 'provenance missing')
 check(preview.body.unresolved.includes('loose'), 'unresolved identity missing')
 check(preview.body.duplicate.includes('synthetic-weekend') && preview.body.duplicate.includes('weekday-mon'), 'duplicates missing')
@@ -390,7 +399,7 @@ const confirmed = (await call('coordinator-b', 'POST', { action: 'import-confirm
 check(confirmed.status === 200 && confirmed.body.written === 3, `import wrote ${confirmed.body?.written}`)
 const again = (await call('coordinator-a', 'POST', { action: 'import-confirm', confirm: true, ...localFile }))
 check(again.status === 200 && again.body.written === 0, 'second import duplicated rows')
-check((await countSubmissions(org, 'weekday-mon')) === 1, 'source key was duplicated')
+check((await submissionCount(org, 'weekday-mon')) === 1, 'source key was duplicated')
 const imported = (await call('coordinator-a', 'GET', null))
 const monday = imported.body.availability.find((item) => item.sourceKey === 'weekday-mon')
 const specific = imported.body.availability.find((item) => item.sourceKey === 'date-specific')

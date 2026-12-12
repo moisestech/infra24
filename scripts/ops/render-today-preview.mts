@@ -61,7 +61,25 @@ const day = {
 const body = renderToStaticMarkup(
   createElement('div', null,
     createElement('p', { className: 'text-sm' }, 'dminti institutional operations'),
-    createElement(TodayBoard, { day, todayDate: '2026-12-11', onDate: () => undefined }),
+    createElement(TodayBoard, {
+      day,
+      todayDate: '2026-12-11',
+      onDate: () => undefined,
+      nowIso: '2026-12-11T18:00:00Z',
+      openingRecorded: false,
+      maintenance: [{ id: 'maint', summary: 'Projector lamp' }],
+      attendanceCount: null,
+    }),
+    createElement('p', { className: 'text-sm' }, 'Measured zero'),
+    createElement(TodayBoard, {
+      day,
+      todayDate: '2026-12-11',
+      onDate: () => undefined,
+      nowIso: '2026-12-11T18:00:00Z',
+      openingRecorded: true,
+      maintenance: [],
+      attendanceCount: 0,
+    }),
     createElement(HoursReview, {
       records: [
         {

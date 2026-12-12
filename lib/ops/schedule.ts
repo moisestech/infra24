@@ -9,6 +9,9 @@ import {
   deriveActions as deriveActionsCore,
   effectiveAvailability as effectiveAvailabilityCore,
   approvedHoursReport as approvedHoursReportCore,
+  currentFellow as currentFellowCore,
+  netAttendance as netAttendanceCore,
+  weeklyReport as weeklyReportCore,
   hoursBetween as hoursBetweenCore,
   serviceDateOf as serviceDateOfCore,
   nextHandoff as nextHandoffCore,
@@ -160,6 +163,18 @@ export function withActiveIdentities<T extends { identity: string | null }>(acti
 
 export function serviceDateOf(iso: string, timeZone?: string) {
   return serviceDateOfCore(iso, timeZone)
+}
+
+export function currentFellow(blocks: { kind: string; startsAt: string; endsAt: string; label?: string }[], nowIso: string) {
+  return currentFellowCore(blocks, nowIso)
+}
+
+export function netAttendance(events: { id: string; entries: number; reversesEventId?: string | null }[]) {
+  return netAttendanceCore(events)
+}
+
+export function weeklyReport(input: Record<string, unknown>) {
+  return weeklyReportCore(input)
 }
 
 export function approvedHoursReport(
