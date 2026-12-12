@@ -60,4 +60,11 @@ describe('publishable person connections require consent from both endpoints', (
     expect(result.people).toEqual([{ id: 'a' }, { id: 'b' }])
     expect(result.connections).toEqual([{ source: 'a', target: 'b' }])
   })
+
+  it('keeps a discovery record out of the public person graph', () => {
+    const result = projectApprovedPersonGraph([
+      { artworkId: 'syn-discovery-01', publicArtworkConsent: false, consentVersion: null, withdrawn: false },
+    ], [])
+    expect(result).toEqual({ people: [], connections: [] })
+  })
 })

@@ -30,3 +30,30 @@ Use immutable canonical job identity (source base, table, job record ID); one jo
 7. Commercial integration only after source-of-truth and ledger contract approval; first real paid project remains manual, never invent payment or assign an unconsenting operator.
 
 No hosted migrations, data transfers, Airtable deletes, main merge, production activation, paid provisioning or outbound communication in Phase 1. Preserve Passport release branch; independent branch from main. Full CI and protected preview are separate release gates. Do not run optional live-key evaluation for this synthetic workstream.
+
+## Acceptance recorded at 58b9153
+Head `58b9153` is the timestamp commit after `bf9960d`. Do not revert it. Re-ran the commands in `.github/workflows/dcc-archive-isolated-acceptance.yml` from this worktree. Offline scripts passed 25 tests: rehearsal 7, v2 envelope 4, LIFE OS adapter 2, LIFE OS pilot 2, migration manifest 5, commercial integrity 5. Disposable PostgreSQL passed 19 tests: phase 1 acceptance 9, v2 acceptance 10. Combined result at this head: 44 synthetic tests. The earlier recorded result at `bf9960d` was 38. The difference is this commit's adapter, pilot, and named-zone timestamp coverage.
+
+Local PostgreSQL was 17.12 (`server_version_num` 170012) on `127.0.0.1:55432`, database `dcc_archive_test`, with `DCC_ARCHIVE_TEST_CONTAINER` unset. The v2 script's documented local override `DCC_ARCHIVE_SERVER_VERSION_NUM=170012` was set because this machine did not run the CI image `postgres:17.4` (`170004`). No hosted database was used. Both suites include `test_z_dump_restore`: `pg_dump --schema=dcc_archive_private --no-owner` of the synthetic database, restore into a second disposable database (`dcc_archive_restore`, then `dcc_archive_restore_v2`), then equality of restored envelopes, v2 id maps, batch ids, and `jsonb_agg` of `source_rows`, `import_batches`, and `batch_rows`. Client roles stay denied after restore.
+
+## Restore and source-id reconstruction
+Dump only the private archive schema from the disposable database. Restore that dump into another empty disposable database and compare the three tables above before treating the copy as intact. Do not point the dump at a hosted project.
+
+An Airtable restore can mint new record ids. Rebuild links from the stored source identity, not from the new `rec` id. For a v2 row the stored `original_record_id` must equal `source_record`. `restore_id_map_v2` returns `original_record_id`, the snapshot `record` id, `snapshot_key`, and `envelope_sha256`. Join restored Airtable rows to the archive with that map. A newly minted Airtable id is a different identifier even when the field text matches.
+
+## In-repo Airtable readers
+This audit is the git tree on this branch. It does not prove that Airtable interfaces, Airtable automations, or Daily Reset are absent. `scripts/dcc/life-os-pilot-acceptance.py` states Daily Reset is outside this repository; the pilot test is a stand-in and does not modify an automation. Interfaces, automations, Make scenarios, and other webhooks are external and not proven absent.
+
+In-repo readers and writers that call Airtable, grouped so a later allowlist can see them:
+
+- Shared client and org config: `lib/airtable/` (`client`, alumni, budget, CRM graph, programming, Oolite CRM people).
+- DCC operating reads and signup writes: `lib/dcc/jobs.ts`, `bookings.ts`, `machines.ts`, `services.ts`, `transactions.ts`, `credits.ts`, `mbos.ts`, `change-log.ts`, `os-config.ts`, `fabrication/sprint/live-jobs.ts`, `backoffice/crm-reads.ts`, `community/airtable-atlas.ts`, `signup/upsert-person.ts`.
+- Public and org surfaces: alumni directory pages and `/api/organizations/by-slug/[slug]/alumni/airtable`, budget routes, `/api/signage`, `/api/marketing/dcc-network-graph`, DCC signup routes, character-lab interest.
+- Memory agent and LIFE OS: `lib/memory-agent/airtable-programming.ts`, `airtable-crm-people.ts`, `lib/life-os/tasks.ts`, `scripts/tools/life-os-tasks.ts`.
+- Network builder contact reads and approval writes: `lib/network-builder/read-contacts.ts`, `write-approvals.ts`.
+- Oolite import scripts that can write people, programming, sites, workshops, and cohort rows. Those scripts are not the archive importer.
+
+People stays out of Wave 1. The smallest batch is one historical snapshot allowlist.
+
+## Wave 1 approval template
+`docs/dcc/wave1-snapshot-allowlist.manifest.json` is one synthetic snapshot row. It is produced by `inventory()` in `scripts/dcc/migration-manifest.py`, so `validate_manifest` accepts it. Counts: `entry_count` 1, disposition `ARCHIVE` 1, lifecycle `inventoried` 1. `approval_state` is `unapproved`. `source_sha256` and `destination_sha256` are null until an independently checked export exists. The `digest` is the checksum of the canonical manifest body. The source key uses the synthetic tokens `appSYNTHSNAP00001`, `tblSYNTHSNAP00001`, and `recSYNTHSNAP00001`. It is not a live record id. Do not export, transfer, or delete source records from this template. Removal stays refused until a separate approval digest matches and the disabled removal executor is replaced on purpose.
