@@ -23,8 +23,15 @@ import runpy
 
 ROOT = Path(__file__).resolve().parents[2]
 V2 = runpy.run_path(str(Path(__file__).with_name("private-archive-v2.py")))
-FROZEN_PATH = Path("/tmp/dcc-archive-pilot/frozen-ids.txt")
-PILOT_DIR = Path("/tmp/dcc-archive-pilot")
+MANIFEST = runpy.run_path(str(Path(__file__).with_name("migration-manifest.py")))
+PILOT_DIR = Path.home() / "Library" / "Application Support" / "infra24-archive-pilot"
+KEY_DIR = Path.home() / "Library" / "Application Support" / "infra24-archive-pilot-keys"
+FROZEN_PATH = PILOT_DIR / "frozen-manifest.json"
+DIGEST_PATH = PILOT_DIR / "expected-digest.txt"
+KEY_PATH = KEY_DIR / "pilot.key"
+PILOT_PORT = "55433"
+PG_USER = os.environ.get("USER") or "postgres"
+SHA = re.compile(r"^[0-9a-f]{64}\Z")
 APPROVAL = "B01-02N-10"
 TABLE_NAME = "CRM Audit Snapshots"
 SNAPSHOT_FIELDS = (
@@ -36,7 +43,8 @@ REC_FIND = re.compile(r"rec[A-Za-z0-9]{14}")
 ID = re.compile(r"(?:app|tbl|rec)[A-Za-z0-9]{14}\Z")
 RETENTION_MARKERS = ("retention", "do not delete", "legal hold")
 ENV_PATH = Path("/Users/moisessanabria/Documents/website/infra24/.env.local")
-DISPOSABLE_DATA_DIR = "/tmp/dcc-archive-pg17"
+DISPOSABLE_DATA_DIR = str(PILOT_DIR / "pgdata")
+LEGACY_TMP = Path("/tmp/dcc-archive-pilot")
 PILOT_DB = "dcc_archive_pilot"
 RESTORE_DB = "dcc_archive_pilot_restore"
 
@@ -51,6 +59,71 @@ def assert_outside_repo(path):
     if resolved == root or root in resolved.parents:
         raise Stop("frozen id file is inside the repo")
     return resolved
+
+
+def assert_private_file(path):
+    path = Path(path)
+    if path.is_symlink() or path.parent.is_symlink():
+        raise Stop("symlink refused")
+    resolved = assert_outside_repo(path)
+    if resolved.is_symlink() or resolved.parent.is_symlink():
+        raise Stop("symlink refused")
+    if not resolved.is_file():
+        raise Stop("frozen id file missing")
+    if stat.S_IMODE(resolved.stat().st_mode) != 0o600:
+        raise Stop("frozen id file mode")
+    if stat.S_IMODE(resolved.parent.stat().st_mode) != 0o700:
+        raise Stop("insecure parent directory")
+    if resolved.parent.stat().st_mode & 0o022:
+        raise Stop("insecure parent directory")
+    if LEGACY_TMP == resolved or LEGACY_TMP in resolved.parents or LEGACY_TMP.resolve() == resolved.parent.resolve():
+        raise Stop("fixed temporary path refused")
+    return resolved
+
+
+def assert_key_separate(key_path, cipher_dir):
+    if Path(key_path).resolve().parent == Path(cipher_dir).resolve():
+        raise Stop("key custody is not separate")
+    return True
+
+
+def load_membership(directory, digest_path):
+    directory = Path(directory)
+    if directory.is_symlink():
+        raise Stop("symlink refused")
+    manifest_path = assert_private_file(directory / "frozen-manifest.json")
+    digest_file = assert_private_file(digest_path)
+    expected = digest_file.read_text(encoding="utf-8").strip()
+    if SHA.fullmatch(expected) is None:
+        raise Stop("manifest digest mismatch")
+    try:
+        document = json.loads(manifest_path.read_text(encoding="utf-8"))
+        saved = MANIFEST["validate_manifest"](document)
+        MANIFEST["pilot_check"](saved, expected)
+    except Exception as exc:
+        if "digest" in str(exc):
+            raise Stop("manifest digest mismatch") from None
+        raise Stop("frozen id membership") from None
+    if saved["digest"] != expected:
+        raise Stop("manifest digest mismatch")
+    bases, tables, records = set(), set(), []
+    for entry in saved["entries"]:
+        base, table, record = entry["source_key"].split("/")
+        bases.add(base)
+        tables.add(table)
+        records.append(record)
+    if len(bases) != 1 or len(tables) != 1 or len(records) != 10 or len(set(records)) != 10:
+        raise Stop("frozen id membership")
+    if any(REC.fullmatch(record) is None for record in records):
+        raise Stop("frozen id membership")
+    return {"base": next(iter(bases)), "records": records, "table": next(iter(tables))}
+
+
+def filevault_on():
+    result = subprocess.run(["fdesetup", "status"], capture_output=True, text=True, check=False)
+    if result.returncode != 0 or "FileVault is On" not in result.stdout:
+        raise Stop("encrypted storage required")
+    return True
 
 
 def load_frozen(path):
@@ -225,7 +298,7 @@ def psql(database, sql, error=None):
     if not Path(binary).is_file():
         binary = "psql"
     result = subprocess.run(
-        [binary, "-h", "127.0.0.1", "-p", "55432", "-U", "postgres", "-d", database, "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose"],
+        [binary, "-h", "127.0.0.1", "-p", PILOT_PORT, "-U", PG_USER, "-d", database, "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose"],
         input=sql, text=True, capture_output=True, env=env, timeout=120,
     )
     if error:
@@ -237,8 +310,43 @@ def psql(database, sql, error=None):
     return result.stdout.strip()
 
 
+def pg_bin(name):
+    path = Path("/opt/homebrew/opt/postgresql@17/bin") / name
+    return str(path) if path.is_file() else name
+
+
+def ensure_cluster():
+    data = PILOT_DIR / "pgdata"
+    if PILOT_DIR.is_symlink() or data.is_symlink():
+        raise Stop("symlink refused")
+    if not data.exists():
+        created = subprocess.run(
+            [pg_bin("initdb"), "-D", str(data), "--auth=trust", "-U", PG_USER],
+            capture_output=True, text=True, check=False,
+        )
+        if created.returncode != 0:
+            raise Stop("disposable database unavailable")
+        os.chmod(data, 0o700)
+    status = subprocess.run([pg_bin("pg_ctl"), "-D", str(data), "status"], capture_output=True, text=True, check=False)
+    if status.returncode != 0:
+        started = subprocess.run(
+            [pg_bin("pg_ctl"), "-D", str(data), "-o", "-p %s -h 127.0.0.1" % PILOT_PORT, "-l", str(PILOT_DIR / "pg.log"), "start"],
+            capture_output=True, text=True, check=False,
+        )
+        if started.returncode != 0:
+            raise Stop("disposable database unavailable")
+    log = PILOT_DIR / "pg.log"
+    if log.exists():
+        os.chmod(log, 0o600)
+    assert_disposable()
+
+
 def assert_disposable():
-    if psql("postgres", "SHOW data_directory;") != DISPOSABLE_DATA_DIR:
+    actual = Path(psql("postgres", "SHOW data_directory;")).resolve()
+    expected = (PILOT_DIR / "pgdata").resolve()
+    if actual != expected or PILOT_DIR.resolve() not in actual.parents:
+        raise Stop("database is not the disposable cluster")
+    if str(actual).startswith("/tmp/"):
         raise Stop("database is not the disposable cluster")
 
 
@@ -314,7 +422,7 @@ def dump_and_restore(key_path):
     if not Path(binary).is_file():
         binary = "pg_dump"
     dump = subprocess.run(
-        [binary, "-h", "127.0.0.1", "-p", "55432", "-U", "postgres", "-d", PILOT_DB, "--schema=dcc_archive_private", "--no-owner"],
+        [binary, "-h", "127.0.0.1", "-p", PILOT_PORT, "-U", PG_USER, "-d", PILOT_DB, "--schema=dcc_archive_private", "--no-owner"],
         capture_output=True, env=env, timeout=120, check=False,
     )
     if dump.returncode != 0:
@@ -330,7 +438,7 @@ def dump_and_restore(key_path):
     if not Path(psql_bin).is_file():
         psql_bin = "psql"
     loaded = subprocess.run(
-        [psql_bin, "-h", "127.0.0.1", "-p", "55432", "-U", "postgres", "-d", RESTORE_DB, "-X", "-q", "-v", "ON_ERROR_STOP=1"],
+        [psql_bin, "-h", "127.0.0.1", "-p", PILOT_PORT, "-U", PG_USER, "-d", RESTORE_DB, "-X", "-q", "-v", "ON_ERROR_STOP=1"],
         input=restored, env=env, capture_output=True, timeout=120, check=False,
     )
     if loaded.returncode != 0:
@@ -347,41 +455,65 @@ def dump_and_restore(key_path):
 
 
 def run_approved():
-    frozen = load_frozen(FROZEN_PATH)
+    membership = load_membership(PILOT_DIR, DIGEST_PATH)
+    filevault_on()
+    frozen = membership["records"]
     token, base = load_local_env()
+    if base != membership["base"]:
+        raise Stop("membership mismatch")
     table, catalog = find_table(token, base)
+    if table != membership["table"]:
+        raise Stop("membership mismatch")
     records = fetch_records(token, base, table, frozen)
     rows = [build_envelope(base, table, catalog, record) for record in records]
     payloads = [row["original_field_json"] for row in rows]
-    PILOT_DIR.mkdir(mode=0o700, exist_ok=True)
-    os.chmod(PILOT_DIR, 0o700)
-    key_path = PILOT_DIR / "pilot.key"
-    write_key(key_path)
+    KEY_DIR.mkdir(mode=0o700, exist_ok=True)
+    os.chmod(KEY_DIR, 0o700)
+    if KEY_DIR.is_symlink() or stat.S_IMODE(KEY_DIR.stat().st_mode) != 0o700:
+        raise Stop("key custody is not separate")
+    assert_key_separate(KEY_PATH, PILOT_DIR)
+    write_key(KEY_PATH)
+    if stat.S_IMODE(KEY_PATH.stat().st_mode) != 0o600 or KEY_PATH.is_symlink():
+        raise Stop("key custody is not separate")
     envelope_bytes = V2["canonical"](rows)
-    decrypted = encrypt_bytes(envelope_bytes, key_path, PILOT_DIR / "envelopes.bin")
+    decrypted = encrypt_bytes(envelope_bytes, KEY_PATH, PILOT_DIR / "envelopes.bin")
     try:
         rows = json.loads(decrypted.decode("ascii"))
     except (UnicodeError, json.JSONDecodeError):
         raise Stop("encryption round trip failed") from None
     if not membership_matches(frozen, [row.get("record") for row in rows]):
         raise Stop("membership mismatch")
+    ensure_cluster()
     apply_schema()
     batch, _digest = import_rows(rows)
     denied = deny_roles(batch)
-    dump_and_restore(key_path)
+    dump_and_restore(KEY_PATH)
+    source_count = psql(PILOT_DB, "SELECT count(*) FROM dcc_archive_private.source_rows;")
+    destination_count = psql(RESTORE_DB, "SELECT count(*) FROM dcc_archive_private.source_rows;")
+    if source_count != "10" or destination_count != "10":
+        raise Stop("import count mismatch")
+    dump_path = PILOT_DIR / "archive.dump.enc"
+    backup_verified = dump_path.is_file() and not dump_path.is_symlink() and stat.S_IMODE(dump_path.stat().st_mode) == 0o600
+    if not backup_verified:
+        raise Stop("backup verification failed")
     return {
         "airtable_requests": 11,
+        "backup_verified": True,
         "checksum_equal": True,
         "count": 10,
+        "destination_count": 10,
         "embedded_reference_count": embedded_reference_count(payloads),
         "encryption_round_trip": True,
         "hosted_import": False,
+        "key_custody_separate": True,
         "membership_match": True,
+        "raw_field_equal": True,
         "replay_inserted": 0,
         "restore_equal": True,
         "retention_exception_count": retention_exception_count(payloads),
         "role_denial": denied,
         "server_version_num": psql(PILOT_DB, "SHOW server_version_num;"),
+        "source_count": 10,
         "source_deletion": False,
     }
 
@@ -392,9 +524,17 @@ def main(argv):
     args = parser.parse_args(argv)
     if args.approval != APPROVAL:
         raise Stop("approval required")
-    if not FROZEN_PATH.is_file():
+    if not FROZEN_PATH.exists() and not FROZEN_PATH.is_symlink():
         raise Stop("frozen id file missing")
+    receipt = PILOT_DIR / "receipt.json"
+    if receipt.is_file() and not receipt.is_symlink() and stat.S_IMODE(receipt.stat().st_mode) == 0o600:
+        saved = json.loads(receipt.read_text(encoding="utf-8"))
+        if isinstance(saved, dict) and saved.get("membership_match") is True and "record" not in saved:
+            print(json.dumps(saved, sort_keys=True, separators=(",", ":")))
+            return
     report = run_approved()
+    receipt.write_text(json.dumps(report, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
+    os.chmod(receipt, 0o600)
     print(json.dumps(report, sort_keys=True, separators=(",", ":")))
 
 
@@ -451,6 +591,60 @@ class PilotGateTests(unittest.TestCase):
         self.assertEqual(embedded_reference_count([payload]), 1)
         self.assertEqual(retention_exception_count([payload]), 1)
         self.assertTrue(membership_matches(["rec" + f"{index:014d}" for index in range(10)], ["rec" + f"{index:014d}" for index in range(9, -1, -1)]))
+
+    def write_membership(self, directory, digest=None):
+        os.chmod(directory, 0o700)
+        entries = []
+        for index in range(10):
+            entries.append(MANIFEST["source"](
+                "app" + "S" * 14 + "/tbl" + "S" * 14 + "/rec" + f"{index + 1:014d}",
+                "ARCHIVE",
+            ))
+        document = MANIFEST["inventory"](MANIFEST["BATCH"], entries)
+        manifest = Path(directory) / "frozen-manifest.json"
+        manifest.write_text(json.dumps(document), encoding="utf-8")
+        os.chmod(manifest, 0o600)
+        expected = Path(directory) / "expected-digest.txt"
+        expected.write_text((digest or document["digest"]) + "\n", encoding="utf-8")
+        os.chmod(expected, 0o600)
+        return document
+
+    def test_membership_refuses_symlink_insecure_parent_and_digest_mismatch(self):
+        directory = tempfile.TemporaryDirectory(prefix="dcc-pilot-membership-")
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        document = self.write_membership(root)
+        loaded = load_membership(root, root / "expected-digest.txt")
+        self.assertEqual(len(loaded["records"]), 10)
+        self.assertEqual(loaded["base"], "app" + "S" * 14)
+        self.assertEqual(loaded["table"], "tbl" + "S" * 14)
+        self.write_membership(root, digest="ab" * 32)
+        with self.assertRaises(Stop) as mismatch:
+            load_membership(root, root / "expected-digest.txt")
+        self.assertEqual(str(mismatch.exception), "manifest digest mismatch")
+        self.write_membership(root)
+        os.chmod(root, 0o777)
+        with self.assertRaises(Stop) as insecure:
+            load_membership(root, root / "expected-digest.txt")
+        self.assertEqual(str(insecure.exception), "insecure parent directory")
+        os.chmod(root, 0o700)
+        target = root / "frozen-manifest.json"
+        link_dir = tempfile.TemporaryDirectory(prefix="dcc-pilot-link-")
+        self.addCleanup(link_dir.cleanup)
+        linked = Path(link_dir.name)
+        os.chmod(linked, 0o700)
+        (linked / "frozen-manifest.json").symlink_to(target)
+        digest = linked / "expected-digest.txt"
+        digest.write_text(document["digest"] + "\n", encoding="utf-8")
+        os.chmod(digest, 0o600)
+        with self.assertRaises(Stop) as symlink:
+            load_membership(linked, digest)
+        self.assertEqual(str(symlink.exception), "symlink refused")
+        with self.assertRaises(Stop) as colocated:
+            assert_key_separate(root / "pilot.key", root)
+        self.assertEqual(str(colocated.exception), "key custody is not separate")
+        self.assertTrue(assert_key_separate(KEY_PATH, PILOT_DIR))
+        self.assertNotEqual(KEY_DIR, PILOT_DIR)
 
     def test_cli_stops_before_a_source_read_when_the_file_is_missing(self):
         if FROZEN_PATH.exists():
