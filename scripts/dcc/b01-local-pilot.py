@@ -30,6 +30,7 @@ FROZEN_PATH = PILOT_DIR / "frozen-manifest.json"
 DIGEST_PATH = PILOT_DIR / "expected-digest.txt"
 KEY_PATH = KEY_DIR / "pilot.key"
 PILOT_PORT = "55433"
+PG_HOST = str(PILOT_DIR / "pgsocket")
 PG_USER = os.environ.get("USER") or "postgres"
 SHA = re.compile(r"^[0-9a-f]{64}\Z")
 APPROVAL = "B01-02N-10"
@@ -253,9 +254,9 @@ def find_table(token, base):
 
 def fetch_records(token, base, table, frozen):
     records = []
-    query = urllib.parse.urlencode([("fields[]", name) for name in SNAPSHOT_FIELDS])
     for record_id in frozen:
-        url = "https://api.airtable.com/v0/%s/%s/%s?%s" % (base, table, record_id, query)
+        # The single-record endpoint rejects fields[]; request only this approved id.
+        url = "https://api.airtable.com/v0/%s/%s/%s" % (base, table, record_id)
         payload = airtable_json(token, url)
         if payload.get("id") != record_id:
             raise Stop("membership mismatch")
@@ -273,6 +274,8 @@ def openssl(args, data=None):
 
 
 def encrypt_bytes(payload, key_path, out_path):
+    if Path(out_path).exists() or Path(out_path).is_symlink():
+        raise Stop("existing artifact refused")
     openssl(["enc", "-aes-256-cbc", "-pbkdf2", "-salt", "-pass", "file:%s" % key_path, "-out", str(out_path)], payload)
     os.chmod(out_path, 0o600)
     decrypted = openssl(["enc", "-d", "-aes-256-cbc", "-pbkdf2", "-pass", "file:%s" % key_path, "-in", str(out_path)])
@@ -282,7 +285,9 @@ def encrypt_bytes(payload, key_path, out_path):
 
 
 def write_key(path):
-    descriptor = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    if Path(path).exists() or Path(path).is_symlink():
+        raise Stop("existing key refused")
+    descriptor = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
         os.write(descriptor, hashlib.sha256(os.urandom(32)).hexdigest().encode("ascii") + b"\n")
     finally:
@@ -298,7 +303,7 @@ def psql(database, sql, error=None):
     if not Path(binary).is_file():
         binary = "psql"
     result = subprocess.run(
-        [binary, "-h", "127.0.0.1", "-p", PILOT_PORT, "-U", PG_USER, "-d", database, "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose"],
+        [binary, "-h", PG_HOST, "-p", PILOT_PORT, "-U", PG_USER, "-d", database, "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose"],
         input=sql, text=True, capture_output=True, env=env, timeout=120,
     )
     if error:
@@ -319,6 +324,11 @@ def ensure_cluster():
     data = PILOT_DIR / "pgdata"
     if PILOT_DIR.is_symlink() or data.is_symlink():
         raise Stop("symlink refused")
+    socket_dir = Path(PG_HOST)
+    if socket_dir.is_symlink():
+        raise Stop("symlink refused")
+    socket_dir.mkdir(mode=0o700, exist_ok=True)
+    os.chmod(socket_dir, 0o700)
     if not data.exists():
         created = subprocess.run(
             [pg_bin("initdb"), "-D", str(data), "--auth=trust", "-U", PG_USER],
@@ -329,8 +339,9 @@ def ensure_cluster():
         os.chmod(data, 0o700)
     status = subprocess.run([pg_bin("pg_ctl"), "-D", str(data), "status"], capture_output=True, text=True, check=False)
     if status.returncode != 0:
+        options = "-p %s -c listen_addresses='' -c unix_socket_directories='%s' -c unix_socket_permissions=0700 -c log_statement=none -c log_min_error_statement=panic" % (PILOT_PORT, PG_HOST)
         started = subprocess.run(
-            [pg_bin("pg_ctl"), "-D", str(data), "-o", "-p %s -h 127.0.0.1" % PILOT_PORT, "-l", str(PILOT_DIR / "pg.log"), "start"],
+            [pg_bin("pg_ctl"), "-D", str(data), "-o", options, "-l", str(PILOT_DIR / "pg.log"), "start"],
             capture_output=True, text=True, check=False,
         )
         if started.returncode != 0:
@@ -348,6 +359,22 @@ def assert_disposable():
         raise Stop("database is not the disposable cluster")
     if str(actual).startswith("/tmp/"):
         raise Stop("database is not the disposable cluster")
+    assert_isolated()
+
+
+def assert_isolated():
+    listen = psql("postgres", "SHOW listen_addresses;")
+    if listen not in ("", "127.0.0.1"):
+        raise Stop("database is not isolated")
+    data = PILOT_DIR / "pgdata"
+    socket_dir = Path(PG_HOST)
+    if data.is_symlink() or socket_dir.is_symlink():
+        raise Stop("symlink refused")
+    if stat.S_IMODE(data.stat().st_mode) != 0o700 or stat.S_IMODE(socket_dir.stat().st_mode) != 0o700:
+        raise Stop("database is not isolated")
+    if data.stat().st_uid != os.getuid() or socket_dir.stat().st_uid != os.getuid():
+        raise Stop("database is not isolated")
+    return True
 
 
 def lit(value):
@@ -422,7 +449,7 @@ def dump_and_restore(key_path):
     if not Path(binary).is_file():
         binary = "pg_dump"
     dump = subprocess.run(
-        [binary, "-h", "127.0.0.1", "-p", PILOT_PORT, "-U", PG_USER, "-d", PILOT_DB, "--schema=dcc_archive_private", "--no-owner"],
+        [binary, "-h", PG_HOST, "-p", PILOT_PORT, "-U", PG_USER, "-d", PILOT_DB, "--schema=dcc_archive_private", "--no-owner"],
         capture_output=True, env=env, timeout=120, check=False,
     )
     if dump.returncode != 0:
@@ -438,7 +465,7 @@ def dump_and_restore(key_path):
     if not Path(psql_bin).is_file():
         psql_bin = "psql"
     loaded = subprocess.run(
-        [psql_bin, "-h", "127.0.0.1", "-p", PILOT_PORT, "-U", PG_USER, "-d", RESTORE_DB, "-X", "-q", "-v", "ON_ERROR_STOP=1"],
+        [psql_bin, "-h", PG_HOST, "-p", PILOT_PORT, "-U", PG_USER, "-d", RESTORE_DB, "-X", "-q", "-v", "ON_ERROR_STOP=1"],
         input=restored, env=env, capture_output=True, timeout=120, check=False,
     )
     if loaded.returncode != 0:
@@ -454,9 +481,38 @@ def dump_and_restore(key_path):
     return True
 
 
+def refuse_existing_artifacts():
+    if KEY_PATH.exists() or KEY_PATH.is_symlink():
+        raise Stop("existing key refused")
+    for name in ("envelopes.bin", "archive.dump.enc", "receipt.json"):
+        path = PILOT_DIR / name
+        if path.exists() or path.is_symlink():
+            raise Stop("existing artifact refused")
+
+
+def receipt_bound(saved, digest):
+    if not isinstance(saved, dict) or saved.get("manifest_digest") != digest or saved.get("membership_match") is not True:
+        return False
+    for name, field in (("envelopes.bin", "envelope_sha256"), ("archive.dump.enc", "dump_sha256")):
+        path = PILOT_DIR / name
+        if path.is_symlink() or not path.is_file():
+            return False
+        if hashlib.sha256(path.read_bytes()).hexdigest() != saved.get(field):
+            return False
+    if KEY_PATH.is_symlink() or not KEY_PATH.is_file():
+        return False
+    return True
+
+
+def public_report(report):
+    hidden = {"manifest_digest", "envelope_sha256", "dump_sha256"}
+    return {key: value for key, value in report.items() if key not in hidden}
+
+
 def run_approved():
     membership = load_membership(PILOT_DIR, DIGEST_PATH)
     filevault_on()
+    refuse_existing_artifacts()
     frozen = membership["records"]
     token, base = load_local_env()
     if base != membership["base"]:
@@ -496,7 +552,11 @@ def run_approved():
     backup_verified = dump_path.is_file() and not dump_path.is_symlink() and stat.S_IMODE(dump_path.stat().st_mode) == 0o600
     if not backup_verified:
         raise Stop("backup verification failed")
+    expected = DIGEST_PATH.read_text(encoding="utf-8").strip()
     return {
+        "manifest_digest": expected,
+        "envelope_sha256": hashlib.sha256((PILOT_DIR / "envelopes.bin").read_bytes()).hexdigest(),
+        "dump_sha256": hashlib.sha256(dump_path.read_bytes()).hexdigest(),
         "airtable_requests": 11,
         "backup_verified": True,
         "checksum_equal": True,
@@ -527,15 +587,20 @@ def main(argv):
     if not FROZEN_PATH.exists() and not FROZEN_PATH.is_symlink():
         raise Stop("frozen id file missing")
     receipt = PILOT_DIR / "receipt.json"
-    if receipt.is_file() and not receipt.is_symlink() and stat.S_IMODE(receipt.stat().st_mode) == 0o600:
+    if receipt.exists() or receipt.is_symlink():
+        if receipt.is_symlink() or not receipt.is_file() or stat.S_IMODE(receipt.stat().st_mode) != 0o600:
+            raise Stop("existing receipt refused")
+        load_membership(PILOT_DIR, DIGEST_PATH)
+        digest = DIGEST_PATH.read_text(encoding="utf-8").strip()
         saved = json.loads(receipt.read_text(encoding="utf-8"))
-        if isinstance(saved, dict) and saved.get("membership_match") is True and "record" not in saved:
-            print(json.dumps(saved, sort_keys=True, separators=(",", ":")))
+        if receipt_bound(saved, digest):
+            print(json.dumps(public_report(saved), sort_keys=True, separators=(",", ":")))
             return
+        raise Stop("existing receipt refused")
     report = run_approved()
     receipt.write_text(json.dumps(report, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
     os.chmod(receipt, 0o600)
-    print(json.dumps(report, sort_keys=True, separators=(",", ":")))
+    print(json.dumps(public_report(report), sort_keys=True, separators=(",", ":")))
 
 
 class PilotGateTests(unittest.TestCase):
@@ -645,6 +710,19 @@ class PilotGateTests(unittest.TestCase):
         self.assertEqual(str(colocated.exception), "key custody is not separate")
         self.assertTrue(assert_key_separate(KEY_PATH, PILOT_DIR))
         self.assertNotEqual(KEY_DIR, PILOT_DIR)
+
+    def test_existing_key_and_unbound_receipt_are_refused(self):
+        directory = tempfile.TemporaryDirectory(prefix="dcc-pilot-key-")
+        self.addCleanup(directory.cleanup)
+        key = Path(directory.name) / "pilot.key"
+        write_key(key)
+        self.assertEqual(stat.S_IMODE(key.stat().st_mode), 0o600)
+        with self.assertRaises(Stop) as replaced:
+            write_key(key)
+        self.assertEqual(str(replaced.exception), "existing key refused")
+        self.assertFalse(receipt_bound({"membership_match": True}, "ab" * 32))
+        self.assertFalse(receipt_bound({"membership_match": True, "manifest_digest": "cd" * 32}, "ab" * 32))
+        self.assertNotIn("manifest_digest", public_report({"membership_match": True, "manifest_digest": "ab" * 32, "count": 10}))
 
     def test_cli_stops_before_a_source_read_when_the_file_is_missing(self):
         if FROZEN_PATH.exists():
