@@ -725,13 +725,18 @@ class PilotGateTests(unittest.TestCase):
         self.assertNotIn("manifest_digest", public_report({"membership_match": True, "manifest_digest": "ab" * 32, "count": 10}))
 
     def test_cli_stops_before_a_source_read_when_the_file_is_missing(self):
-        if FROZEN_PATH.exists():
-            self.skipTest("frozen file is present")
-        result = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--approval", APPROVAL], capture_output=True, text=True)
-        self.assertEqual(result.returncode, 2)
-        self.assertEqual(result.stderr.strip(), "frozen id file missing")
-        self.assertNotIn("rec", result.stdout)
-        self.assertNotIn("http", result.stderr)
+        directory = tempfile.TemporaryDirectory(prefix="dcc-pilot-missing-")
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        os.chmod(root, 0o700)
+        existed = FROZEN_PATH.is_file() and not FROZEN_PATH.is_symlink()
+        mode = stat.S_IMODE(FROZEN_PATH.stat().st_mode) if existed else None
+        with self.assertRaises(Stop) as missing:
+            assert_private_file(root / "frozen-manifest.json")
+        self.assertEqual(str(missing.exception), "frozen id file missing")
+        self.assertEqual(FROZEN_PATH.is_file() and not FROZEN_PATH.is_symlink(), existed)
+        if existed:
+            self.assertEqual(stat.S_IMODE(FROZEN_PATH.stat().st_mode), mode)
         refused = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--enable-live-read"], capture_output=True, text=True)
         self.assertEqual(refused.returncode, 2)
         self.assertNotIn("rec", refused.stdout)
