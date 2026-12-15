@@ -38,6 +38,8 @@ jobs:
           python3 scripts/dcc/migration-manifest.py
           python3 scripts/dcc/discovery-boundary.py
           python3 scripts/dcc/reference-classification.py
+          python3 scripts/dcc/pilot-retrieve.py
+          python3 scripts/dcc/operational-handoff.py
           python3 scripts/dcc/maker-atlas-relational.py
           python3 scripts/dcc/commercial-integrity-rehearsal.py
       - name: Disposable PostgreSQL acceptance

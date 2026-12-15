@@ -74,7 +74,10 @@ def walk(node, path=()):
 
 
 def _schema_proven(path, schema):
-    entry = (schema or {}).get(_path_key(path))
+    keys = _path_key(path)
+    if not keys:
+        return False
+    entry = (schema or {}).get((keys[0],))
     if not isinstance(entry, dict):
         return False
     return entry.get("type") in LINK_TYPES and isinstance(entry.get("linked_table"), str) and entry.get("linked_table") != ""
@@ -118,6 +121,26 @@ def classify_payload(payload, membership, schema=None, live_ids=None, domain="cr
 
 def claim_import(finding):
     raise ClassificationStop("reference is not an import authorization")
+
+
+def preinstall_gate(schema_present):
+    if schema_present:
+        raise ClassificationStop("preexisting schema refused")
+    return {"drop": False, "ready": True}
+
+
+def transactional_failure():
+    return {"committed": False, "partial_schema": False}
+
+
+def post_commit_reversal(approved, exclusive, dependents):
+    if not approved:
+        raise ClassificationStop("reversal requires separate approval")
+    if not exclusive:
+        raise ClassificationStop("shared schema refused")
+    if dependents:
+        raise ClassificationStop("dependent objects remain")
+    return {"drop_authorized": True}
 
 
 def apply_domain(finding, target_domain):
@@ -203,6 +226,11 @@ class ReferenceClassificationTests(unittest.TestCase):
             claim_import(findings[0])
         inside = classify_payload(payload, membership=[_record(3)], schema=schema)
         self.assertEqual(inside[0]["classification"], "UNKNOWN")
+        nested = _payload({"fld" + "A" * 14: {"id": _record(3)}})
+        nested_schema = {("fld" + "A" * 14,): {"linked_table": "tbl" + "S" * 14, "type": "multipleRecordLinks"}}
+        nested_findings = classify_payload(nested, membership=[_record(9)], schema=nested_schema)
+        self.assertEqual(nested_findings[0]["classification"], "EXPECTED_HISTORICAL_LINK")
+        self.assertTrue(nested_findings[0]["target_proven"])
 
     def test_same_field_retention_and_live_relationship_hold(self):
         textual = _payload({"Notes": "see %s legal hold" % _record(4)})
@@ -229,6 +257,25 @@ class ReferenceClassificationTests(unittest.TestCase):
         self.assertIsNone(IDENTIFIER.search(json.dumps(report)))
         self.assertFalse(report["hosted_import"])
         self.assertFalse(report["source_deletion"])
+
+    def test_rollback_checks_absence_before_install_and_approval_after_commit(self):
+        gate = preinstall_gate(False)
+        self.assertFalse(gate["drop"])
+        self.assertTrue(gate["ready"])
+        with self.assertRaises(ClassificationStop) as preexisting:
+            preinstall_gate(True)
+        self.assertEqual(str(preexisting.exception), "preexisting schema refused")
+        self.assertEqual(transactional_failure(), {"committed": False, "partial_schema": False})
+        self.assertTrue(post_commit_reversal(True, True, False)["drop_authorized"])
+        with self.assertRaises(ClassificationStop) as unapproved:
+            post_commit_reversal(False, True, False)
+        self.assertEqual(str(unapproved.exception), "reversal requires separate approval")
+        with self.assertRaises(ClassificationStop) as shared:
+            post_commit_reversal(True, False, False)
+        self.assertEqual(str(shared.exception), "shared schema refused")
+        with self.assertRaises(ClassificationStop) as dependents:
+            post_commit_reversal(True, True, True)
+        self.assertEqual(str(dependents.exception), "dependent objects remain")
 
     def test_parsing_keeps_the_original_text(self):
         payload = _payload({"People": [_record(8)], "Notes": "unchanged"})
