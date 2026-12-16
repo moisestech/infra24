@@ -24,7 +24,7 @@ export default function SignUpPage() {
           </div>
           
           <SignUp 
-            redirectUrl="/dashboard"
+            forceRedirectUrl="/dashboard"
             appearance={{
               variables: {
                 colorPrimary: '#3b82f6',

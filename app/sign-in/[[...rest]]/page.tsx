@@ -17,7 +17,7 @@ function SignInWithRedirect() {
         </div>
 
         <SignIn
-          redirectUrl={redirectUrl}
+          forceRedirectUrl={redirectUrl}
           appearance={{
             variables: {
               colorPrimary: '#3b82f6',
