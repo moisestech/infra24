@@ -58,7 +58,7 @@
   },
   "dependencies": {
     "@azure/msal-node": "^3.8.0",
-    "@clerk/nextjs": "^4.29.3",
+    "@clerk/nextjs": "7.10.10",
     "@fullcalendar/core": "^6.1.19",
     "@fullcalendar/daygrid": "^6.1.19",
     "@fullcalendar/interaction": "^6.1.19",

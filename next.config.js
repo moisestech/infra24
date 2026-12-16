@@ -2,6 +2,8 @@
 // Next.js only loads `next.config.js` or `next.config.mjs` — `next.config.ts` is NOT used.
 // Keep all build-critical options here (Vercel reads this file).
 
+const path = require('path')
+
 const nextConfig = {
   transpilePackages: ['three', '@react-three/fiber'],
 
@@ -253,6 +255,7 @@ const nextConfig = {
       domexception: false,
       inflight: false,
       abab: false,
+      '@supabase/supabase-js': path.join(__dirname, 'lib/supabase/lazy-supabase-js.js'),
     };
 
     return config;
