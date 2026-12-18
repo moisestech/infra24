@@ -12,7 +12,7 @@ jest.mock('@/lib/security/require-organization-staff', () => ({ requireOrganizat
 jest.mock('@supabase/supabase-js', () => ({ createClient: jest.fn(() => ({ from: jest.fn() })) }))
 jest.mock('@/lib/supabase', () => ({ getSupabaseAdmin: jest.fn() }))
 
-const clerk = auth as jest.Mock
+const clerk = auth as unknown as jest.Mock
 const authorized = requireOrganizationStaff as jest.Mock
 const clients = (createClient as jest.Mock).mock.results.map(result => result.value)
 const insert = jest.fn()

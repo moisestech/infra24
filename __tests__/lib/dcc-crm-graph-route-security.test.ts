@@ -10,7 +10,7 @@ jest.mock('../../lib/airtable/crm-graph-service', () => ({
 }))
 
 const graph = fetchDccCrmGraphPayload as jest.Mock
-const clerk = auth as jest.Mock
+const clerk = auth as unknown as jest.Mock
 const savedFlag = process.env.DCC_NETWORK_ADMIN_ENABLED
 const savedAllowlist = process.env.DCC_NETWORK_ADMIN_CLERK_USER_IDS
 

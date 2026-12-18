@@ -119,8 +119,8 @@ test('replaces an interim tally with the final tally and keeps a missing count n
   expect(plan.totals.publishedEntries).toBe(3)
   expect(plan.totals.missingCounts).toBe(1)
   expect(plan.totals.actualHours).toBeCloseTo(3.5)
-  expect(plan.prepared.find((row) => row.sourceKey === 'count-gallery').room).toBe('Gallery')
-  expect(plan.prepared.find((row) => row.sourceKey === 'count-gallery').roomId).toBe(rooms[1].id)
+  expect(plan.prepared.find((row) => row.sourceKey === 'count-gallery')?.room).toBe('Gallery')
+  expect(plan.prepared.find((row) => row.sourceKey === 'count-gallery')?.roomId).toBe(rooms[1].id)
 })
 
 test('keeps historical rooms, separates hour totals, and hides clerk ids', () => {
@@ -205,8 +205,8 @@ test('keeps historical rooms, separates hour totals, and hides clerk ids', () =>
   expect(report.overview.scheduledHours).toBeCloseTo(6)
   expect(report.overview.actualHours).toBeCloseTo(3.5)
   expect(report.overview.approvedHours).toBeCloseTo(4)
-  expect(report.attendance.find((row) => row.room === 'Gallery').entries).toBeNull()
-  expect(report.attendance.find((row) => row.room === 'Gallery').flagged).toBe(true)
+  expect(report.attendance.find((row) => row.room === 'Gallery')?.entries).toBeNull()
+  expect(report.attendance.find((row) => row.room === 'Gallery')?.flagged).toBe(true)
   const hidden = publicStaffName('user_secret', new Map([['user_secret', 'Synthetic Fellow']]))
   expect(hidden).toBe('Synthetic Fellow')
   expect(publicStaffName('user_secret')).toBe('Staff member')
@@ -237,9 +237,9 @@ test('denies an expired, revoked, or wrong-tenant grant and rate-limits exchange
     sessions: [{ displayName: 'Synthetic Fellow', room: 'Digital Room', startsAt: '2026-12-18T16:00:00Z', endsAt: '2026-12-18T20:00:00Z' }],
   })
   const scoped = presentReport(december, { startsOn: '2026-12-01', endsOn: '2026-12-15', includeHours: false })
-  expect(scoped.sessions).toHaveLength(0)
+  expect(scoped?.sessions).toHaveLength(0)
   const kept = presentReport(december, { startsOn: '2026-12-01', endsOn: '2026-12-31', includeHours: false })
-  expect(kept.sessions).toHaveLength(1)
+  expect(kept?.sessions).toHaveLength(1)
   const token = mintReportToken()
   expect(token).not.toBe(hashReportToken(token))
   expect(hashReportToken(token)).toHaveLength(64)
