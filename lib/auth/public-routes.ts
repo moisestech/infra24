@@ -54,6 +54,9 @@ export function isPublicRoute(rawPathname: string): boolean {
   /** Org-scoped reader chapters under `/o/{org}/workshop/.../chapters/...` require sign-in. */
   if (/^\/o\/[^/]+\/workshop(\/.*)?$/.test(pathname)) return false
 
+  /** Client reports are reachable without Clerk. The page shows no private rows without a valid grant cookie. */
+  if (pathname === '/reports' || matchesPrefix(pathname, '/reports')) return true
+
   /** Institutional operations stay signed-in. This check is before the public `/o` prefix. */
   if (/^\/o\/[^/]+\/operations(\/.*)?$/.test(pathname)) return false
 

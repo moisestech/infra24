@@ -63,6 +63,8 @@ describe('isPublicRoute', () => {
     expect(isPublicRoute('/o/dminti/operations')).toBe(false)
     expect(isPublicRoute('/o/dminti/operations/schedule')).toBe(false)
     expect(isPublicRoute('/api/organizations/dminti/operations')).toBe(false)
+    expect(isPublicRoute('/reports/view')).toBe(true)
+    expect(isPublicRoute('/reports/access/example')).toBe(true)
     expect(isPublicRoute('/o/dminti')).toBe(true)
     expect(isPublicRoute('/api/organizations/by-slug/dminti')).toBe(true)
   })

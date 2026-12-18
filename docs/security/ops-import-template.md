@@ -22,4 +22,65 @@ Use a separate `sourceKey` for a December pattern and a January pattern. A holid
 
 Omit `identity`, or set it to a pending staff label, when the person has not signed in yet. Those rows stay unresolved until a coordinator registers that label. The preview lists them and the confirm step writes nothing for them. Do not create a placeholder Clerk user so the row can import.
 
-This file is availability only. Scheduled shifts, room assignments, and completed hours are separate records created in the workspace after a coordinator reviews the preview. More than one person may be assigned to different rooms at the same time. The import does not fetch a remote register.
+This file is availability only when every row omits `kind` or sets `kind` to `availability`. Scheduled shifts, room assignments, and completed hours are separate records created in the workspace after a coordinator reviews the preview. More than one person may be assigned to different rooms at the same time. The import does not fetch a remote register.
+
+A historical file may also include `session`, `attendance`, and `hours` rows. Preview writes nothing. Confirm writes only on the disposable loopback database. An unknown identity or room is reported and is not given an invented id. A missing attendance count stays null. A later `final` row with the same `lineage` replaces the interim tally in the published total. Actual hours stay separate from approved payable hours and from the scheduled interval.
+
+```json
+{
+  "provenance": "local-historical.json",
+  "rows": [
+    {
+      "kind": "session",
+      "sourceKey": "session-digital-1",
+      "identity": "fellow-one",
+      "room": "Digital Room",
+      "startsAt": "2026-12-18T16:00:00Z",
+      "endsAt": "2026-12-18T20:00:00Z",
+      "actualStartsAt": "2026-12-18T16:10:00Z",
+      "actualEndsAt": "2026-12-18T19:40:00Z"
+    },
+    {
+      "kind": "attendance",
+      "sourceKey": "count-digital-interim",
+      "lineage": "count-digital",
+      "room": "Digital Room",
+      "startsAt": "2026-12-18T16:00:00Z",
+      "endsAt": "2026-12-18T20:00:00Z",
+      "status": "interim",
+      "basis": "shift",
+      "entries": 4
+    },
+    {
+      "kind": "attendance",
+      "sourceKey": "count-digital-final",
+      "lineage": "count-digital",
+      "room": "Digital Room",
+      "startsAt": "2026-12-18T16:00:00Z",
+      "endsAt": "2026-12-18T20:00:00Z",
+      "status": "final",
+      "basis": "shift",
+      "entries": 3
+    },
+    {
+      "kind": "attendance",
+      "sourceKey": "count-gallery",
+      "lineage": "count-gallery",
+      "room": "Gallery",
+      "startsAt": "2026-11-02T16:00:00Z",
+      "endsAt": "2026-11-02T20:00:00Z",
+      "status": "final",
+      "basis": "unknown",
+      "entries": null
+    },
+    {
+      "kind": "hours",
+      "sourceKey": "hours-digital-1",
+      "identity": "fellow-one",
+      "activity": "shift",
+      "startedAt": "2026-12-18T16:10:00Z",
+      "endedAt": "2026-12-18T19:40:00Z"
+    }
+  ]
+}
+```

@@ -116,6 +116,7 @@ export function OperationsWorkspace({ slug, commit }: { slug: string; commit: st
   const [todayDate, setTodayDate] = useState('2026-12-08')
   const [importBody, setImportBody] = useState<{ provenance: string; rows: unknown[] } | null>(null)
   const [preview, setPreview] = useState<ImportPreview | null>(null)
+  const [issuedPath, setIssuedPath] = useState('')
   const coordinator = data?.role === 'coordinator'
 
   const load = useCallback(async () => {
@@ -931,6 +932,81 @@ export function OperationsWorkspace({ slug, commit }: { slug: string; commit: st
           >
             Download schedule CSV
           </button>
+          {coordinator && (
+            <form
+              className="space-y-3"
+              onSubmit={(event) => {
+                event.preventDefault()
+                const form = new FormData(event.currentTarget)
+                void submit(
+                  {
+                    action: 'publish-report',
+                    startsOn: String(form.get('startsOn') || ''),
+                    endsOn: String(form.get('endsOn') || ''),
+                  },
+                  'Approved report snapshot saved.'
+                )
+              }}
+            >
+              <h3 className="text-base font-medium">Approve a client snapshot</h3>
+              <input name="startsOn" aria-label="Report start" defaultValue="2026-12-01" className="w-full rounded-md border px-3 py-3" />
+              <input name="endsOn" aria-label="Report end" defaultValue="2026-12-31" className="w-full rounded-md border px-3 py-3" />
+              <button type="submit" className="rounded-md border px-4 py-3 text-sm">Publish snapshot</button>
+            </form>
+          )}
+          {coordinator && (
+            <form
+              className="space-y-3"
+              onSubmit={(event) => {
+                event.preventDefault()
+                const form = new FormData(event.currentTarget)
+                void submit(
+                  {
+                    action: 'issue-report-link',
+                    audience: String(form.get('audience') || 'client'),
+                    startsOn: String(form.get('startsOn') || ''),
+                    endsOn: String(form.get('endsOn') || ''),
+                    expiresAt: String(form.get('expiresAt') || ''),
+                    includeHours: form.get('includeHours') === 'on',
+                  },
+                  'Report link issued.'
+                ).then((payload) => {
+                  if (payload?.accessPath) setIssuedPath(String(payload.accessPath))
+                })
+              }}
+            >
+              <h3 className="text-base font-medium">Issue a client link</h3>
+              <input name="audience" aria-label="Report audience" defaultValue="client" className="w-full rounded-md border px-3 py-3" />
+              <input name="startsOn" aria-label="Link start" defaultValue="2026-12-01" className="w-full rounded-md border px-3 py-3" />
+              <input name="endsOn" aria-label="Link end" defaultValue="2026-12-31" className="w-full rounded-md border px-3 py-3" />
+              <input name="expiresAt" aria-label="Link expiry" defaultValue="2026-12-31T23:00:00Z" className="w-full rounded-md border px-3 py-3" />
+              <label className="flex items-center gap-2 text-sm">
+                <input name="includeHours" type="checkbox" />
+                Include approved hours
+              </label>
+              <button type="submit" className="rounded-md border px-4 py-3 text-sm">Issue link</button>
+            </form>
+          )}
+          {issuedPath && (
+            <p className="break-all text-sm leading-6">Link issued once: {issuedPath}</p>
+          )}
+          {coordinator && (
+            <form
+              className="space-y-3"
+              onSubmit={(event) => {
+                event.preventDefault()
+                const form = new FormData(event.currentTarget)
+                void submit(
+                  { action: 'revoke-report-link', grantId: String(form.get('grantId') || '') },
+                  'Report link revoked.'
+                )
+              }}
+            >
+              <h3 className="text-base font-medium">Revoke a client link</h3>
+              <input name="grantId" aria-label="Grant id" className="w-full rounded-md border px-3 py-3" />
+              <button type="submit" className="rounded-md border px-4 py-3 text-sm">Revoke link</button>
+            </form>
+          )}
         </section>
       )}
 
