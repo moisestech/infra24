@@ -28,9 +28,11 @@ Recorded before the reporting code, against the operations candidate that was al
 
 Local only. No push, merge, deploy, DNS change, hosted SQL, or real-person import.
 
-- Branch: `local/ops-08-client-reports`
-- Base: `local/ops-06e-pilot` at `ec5cf8133e788b84a5783c0144b0b8c9d7fa7e21`
-- Implementation SHA: `767eff8c44ca720ececaebd5817fa6437b755dd9`
+- Review branch: `release/ops-08-client-reports-20261218`
+- Review base: `release/ops-runtime-20261216` at `8a546d664baf5aec26bf15c2eb524ce2fc90f5eb`
+- Original implementation branch: `local/ops-08-client-reports` at `16dc635d1a1db50841ee8aea44be8346693076b5`
+- Implementation SHA on the review branch: `1f09fe2e88be5ebd88527d5c591df1685f98b2dc`
+- This checklist commit is recorded after the proofs below.
 - Disposable database: `postgresql://ops_runtime@127.0.0.1:55434/dcc_ops_schema_test`
 - Staged SQL applied only to that database: `supabase/staged/20261218120000_ops08_client_reports.sql`
 - The previous cluster directory `/tmp/dcc-ops-pg17` was absent, so the disposable cluster was recreated with `scripts/ops/prove-coordinator-slice.mjs` before the OPS-08 SQL. Synthetic Clerk memberships for the two development accounts were restored on `dminti` after that rebuild.
@@ -65,7 +67,10 @@ Left uncommitted: `app/api/organizations/[orgId]/operations/route.ts`, `docs/sec
 
 ### Results
 
-- `npx jest __tests__/lib/ops-client-report.test.ts __tests__/lib/ops-access.test.ts __tests__/lib/public-routes.test.ts __tests__/lib/ops-schedule.test.ts --watchman=false --no-coverage`: 4 suites, 23 tests, PASS
+- Review-branch rerun of `npx jest __tests__/lib/ops-client-report.test.ts __tests__/lib/ops-access.test.ts __tests__/lib/public-routes.test.ts __tests__/lib/ops-schedule.test.ts --watchman=false --no-coverage`: 4 suites, 23 tests, PASS
+- Review-branch `scripts/ops/prove-coordinator-slice.mjs`: PASS. Import written 3, second import written 0, cross-tenant denied, direct API denied.
+- OPS-08 staged SQL applied only to disposable `dcc_ops_schema_test`. Report tables have row security forced. `anon` `SELECT` on `institutional_report_grants` was denied.
+- Earlier local OPS-08 checks on `local/ops-08-client-reports`:
 - Repeated source keys: preview wrote 0; second confirm wrote 0. PASS
 - Interim tally replaced by the final tally of 3. PASS
 - Missing Gallery count stayed null and rendered as Unknown. PASS
