@@ -2,6 +2,7 @@ import { planHistoricalImport } from '../../lib/ops/schedule-core.mjs'
 import {
   accessDecision,
   grantMatchesTenant,
+  presentReport,
   projectClientReport,
   publicStaffName,
   reportCsv,
@@ -230,6 +231,15 @@ test('denies an expired, revoked, or wrong-tenant grant and rate-limits exchange
   expect(accessDecision(null, '2026-12-18T18:00:00Z')).toBe('missing')
   expect(grantMatchesTenant(grant, grant.orgId)).toBe(true)
   expect(grantMatchesTenant(grant, '22222222-2222-4222-8222-222222222222')).toBe(false)
+  const december = projectClientReport({
+    startsOn: '2026-12-01',
+    endsOn: '2026-12-31',
+    sessions: [{ displayName: 'Synthetic Fellow', room: 'Digital Room', startsAt: '2026-12-18T16:00:00Z', endsAt: '2026-12-18T20:00:00Z' }],
+  })
+  const scoped = presentReport(december, { startsOn: '2026-12-01', endsOn: '2026-12-15', includeHours: false })
+  expect(scoped.sessions).toHaveLength(0)
+  const kept = presentReport(december, { startsOn: '2026-12-01', endsOn: '2026-12-31', includeHours: false })
+  expect(kept.sessions).toHaveLength(1)
   const token = mintReportToken()
   expect(token).not.toBe(hashReportToken(token))
   expect(hashReportToken(token)).toHaveLength(64)
