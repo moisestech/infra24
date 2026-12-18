@@ -30,7 +30,7 @@ Local only. No push, merge, deploy, DNS change, hosted SQL, or real-person impor
 
 - Branch: `local/ops-08-client-reports`
 - Base: `local/ops-06e-pilot` at `ec5cf8133e788b84a5783c0144b0b8c9d7fa7e21`
-- Implementation SHA: recorded after the local commit below
+- Implementation SHA: `767eff8c44ca720ececaebd5817fa6437b755dd9`
 - Disposable database: `postgresql://ops_runtime@127.0.0.1:55434/dcc_ops_schema_test`
 - Staged SQL applied only to that database: `supabase/staged/20261218120000_ops08_client_reports.sql`
 - The previous cluster directory `/tmp/dcc-ops-pg17` was absent, so the disposable cluster was recreated with `scripts/ops/prove-coordinator-slice.mjs` before the OPS-08 SQL. Synthetic Clerk memberships for the two development accounts were restored on `dminti` after that rebuild.
