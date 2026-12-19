@@ -98,14 +98,14 @@ The session pooler and the direct host present `Supabase Root 2021 CA`. System a
 - Official CA file SHA-256: `700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7`
 - Official CA certificate SHA-256 fingerprint: `80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA`
 - OpenSSL verification of the pooler with that CA returned `Verify return code: 0 (ok)`
-- The current app helper `{ rejectUnauthorized: true }` without the CA failed with `self-signed certificate in certificate chain`
+- The earlier app helper `{ rejectUnauthorized: true }` without the CA failed with `self-signed certificate in certificate chain`
 - Certificate checks were not turned off
-
-Until hosted mode also supplies this CA, production operations cannot connect.
+- Hosted mode now loads `lib/ops/certs/prod-ca-2021.crt`, pins the file SHA-256 above, and keeps `rejectUnauthorized: true`
+- A later login using that app helper succeeded over TLS 1.3 as `ops_runtime`, switched to `ops_app` inside the transaction, and returned to `ops_runtime` after commit
+- The helper without the CA still failed with `self-signed certificate in certificate chain`
 
 ## Remaining gates
 
-1. Load the pinned Supabase CA in hosted TLS and prove the app helper can log in as `ops_runtime`.
-2. Create the Clerk production instance, confirm DNS, and write coordinator memberships. Separate approval.
-3. Merge PR 109 and verify production operations and report access. Separate approval.
-4. Production remains NO-GO.
+1. Create the Clerk production instance, confirm DNS, and write coordinator memberships. Separate approval.
+2. Merge PR 109 and verify production operations and report access. Separate approval.
+3. Production remains NO-GO.

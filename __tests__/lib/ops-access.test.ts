@@ -18,7 +18,15 @@ test('maps membership roles to tenant institutional roles', () => {
 })
 
 test('verifies the hosted certificate chain', () => {
-  expect(sslForMode('hosted')).toEqual({ rejectUnauthorized: true })
+  const hosted = sslForMode('hosted')
+  expect(hosted).toEqual({
+    rejectUnauthorized: true,
+    ca: expect.stringContaining('BEGIN CERTIFICATE'),
+  })
+  if (hosted === false) {
+    throw new Error('hosted SSL settings were missing')
+  }
+  expect(hosted.ca).toContain('END CERTIFICATE')
   expect(sslForMode('local')).toBe(false)
 })
 

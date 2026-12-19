@@ -19,7 +19,7 @@ Recorded before the reporting code, against the operations candidate that was al
 ## Release gates still closed
 
 1. Owner approves the limited audience, the records included, and token issuance.
-2. Hosted SQL, `ops_app`, and `ops_runtime` are recorded in `docs/security/ops-08-hosted-evidence.md`. Hosted TLS still needs the pinned Supabase CA before production operations can connect. Certificate checks stay on.
+2. Hosted SQL, `ops_app`, `ops_runtime`, and TLS with the pinned Supabase CA are recorded in `docs/security/ops-08-hosted-evidence.md`. Certificate checks stay on.
 3. DNS for `dminti.infra24.com` is confirmed. Do not edit it from this branch.
 4. Clerk production, coordinator memberships, merge, and deploy remain separate approvals.
 5. Free disk is large enough for an operations production build. The build stays BLOCKED while free space is near or below the previous 3.3 GiB webpack cache.
