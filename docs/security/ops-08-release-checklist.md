@@ -1,6 +1,6 @@
 # OPS-08 client reporting — local checklist
 
-Local review only. Production is NO-GO until the owner approves the audience, the records, token issuance, and deployment. This note does not push, merge, apply hosted SQL, change DNS, or import real people.
+Local review only. Production is NO-GO until the owner approves the audience, the records, token issuance, and deployment. The later hosted record is `docs/security/ops-08-hosted-evidence.md`. This checklist still does not merge, change DNS, or import real people.
 
 ## 08A audit
 
@@ -19,14 +19,14 @@ Recorded before the reporting code, against the operations candidate that was al
 ## Release gates still closed
 
 1. Owner approves the limited audience, the records included, and token issuance.
-2. Hosted `ops_app` / `ops_runtime` grants and TLS from issue #99 are verified on the production database. The staged file `supabase/staged/20261218120000_ops08_client_reports.sql` is local-only until that approval.
+2. Hosted SQL, `ops_app`, and `ops_runtime` are recorded in `docs/security/ops-08-hosted-evidence.md`. Hosted TLS still needs the pinned Supabase CA before production operations can connect. Certificate checks stay on.
 3. DNS for `dminti.infra24.com` is confirmed. Do not edit it from this branch.
-4. Free disk is large enough for an operations production build. The build stays BLOCKED while free space is near or below the previous 3.3 GiB webpack cache.
-5. A push, merge, or deploy is a separate approval. This branch must not be pushed while `ignoreCommand` would build it.
+4. Clerk production, coordinator memberships, merge, and deploy remain separate approvals.
+5. Free disk is large enough for an operations production build. The build stays BLOCKED while free space is near or below the previous 3.3 GiB webpack cache.
 
 ## Evidence
 
-Local only. No push, merge, deploy, DNS change, hosted SQL, or real-person import.
+The local proofs below remain the review-branch record. Hosted backup, SQL apply, `ops_runtime`, and the production Secret are recorded later in `docs/security/ops-08-hosted-evidence.md`.
 
 - Review branch: `release/ops-08-client-reports-20261218`
 - Review base: `release/ops-runtime-20261216` at `8a546d664baf5aec26bf15c2eb524ce2fc90f5eb`
