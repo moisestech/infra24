@@ -4,17 +4,27 @@ import { Organization } from '@/types/organization';
 import { ArtistProfile } from '@/types/artist';
 import { Announcement } from '@/types/announcement';
 
-// Supabase client for server-side operations
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  {
+function requireEnv(name: string) {
+  const value = process.env[name]
+  if (!value) throw new Error('Supabase client is unavailable')
+  return value
+}
+
+function createClerkSupabase() {
+  return createClient(requireEnv('NEXT_PUBLIC_SUPABASE_URL'), requireEnv('SUPABASE_SERVICE_ROLE_KEY'), {
     auth: {
       autoRefreshToken: false,
       persistSession: false
     }
-  }
-);
+  })
+}
+
+let supabaseClient: ReturnType<typeof createClerkSupabase> | undefined
+
+function supabase() {
+  if (!supabaseClient) supabaseClient = createClerkSupabase()
+  return supabaseClient
+}
 
 export class ClerkServerService {
   // Get current user from Clerk
@@ -33,7 +43,7 @@ export class ClerkServerService {
 
   // Get user membership from org_memberships table
   static async getUserMembership(userId: string) {
-    const { data, error } = await supabase
+    const { data, error } = await supabase()
       .from('org_memberships')
       .select(`
         *,
@@ -52,7 +62,7 @@ export class ClerkServerService {
 
   // Update user membership in org_memberships table
   static async updateUserMembership(userId: string, updates: any) {
-    const { data, error } = await supabase
+    const { data, error } = await supabase()
       .from('org_memberships')
       .update(updates)
       .eq('clerk_user_id', userId)
@@ -85,7 +95,7 @@ export class ClerkServerService {
     const membership = await this.getUserMembership(userId);
     if (!membership?.org_id) return null;
 
-    const { data, error } = await supabase
+    const { data, error } = await supabase()
       .from('organizations')
       .select('*')
       .eq('id', membership.org_id)
@@ -142,7 +152,7 @@ export class ClerkServerService {
 
   // Get all organizations (super admin only)
   static async getAllOrganizations(): Promise<Organization[]> {
-    const { data, error } = await supabase
+    const { data, error } = await supabase()
       .from('organizations')
       .select('*')
       .order('name');
@@ -157,7 +167,7 @@ export class ClerkServerService {
 
   // Get organization users
   static async getOrganizationUsers(orgId: string) {
-    const { data, error } = await supabase
+    const { data, error } = await supabase()
       .from('org_memberships')
       .select(`
         *,
@@ -175,7 +185,7 @@ export class ClerkServerService {
 
   // Create organization (super admin only)
   static async createOrganization(orgData: Partial<Organization>): Promise<Organization> {
-    const { data, error } = await supabase
+    const { data, error } = await supabase()
       .from('organizations')
       .insert(orgData)
       .select()
@@ -191,7 +201,7 @@ export class ClerkServerService {
 
   // Update organization
   static async updateOrganization(orgId: string, updates: Partial<Organization>): Promise<Organization> {
-    const { data, error } = await supabase
+    const { data, error } = await supabase()
       .from('organizations')
       .update(updates)
       .eq('id', orgId)
@@ -208,7 +218,7 @@ export class ClerkServerService {
 
   // Assign user to organization
   static async assignUserToOrganization(userId: string, orgId: string, role: string = 'resident') {
-    const { data, error } = await supabase
+    const { data, error } = await supabase()
       .from('org_memberships')
       .update({
         org_id: orgId,
@@ -271,7 +281,7 @@ export class ClerkServerService {
 
   // Delete user (super admin only)
   static async deleteUser(userId: string) {
-    const { error } = await supabase
+    const { error } = await supabase()
       .from('org_memberships')
       .delete()
       .eq('clerk_user_id', userId);
@@ -305,7 +315,7 @@ export class ClerkServerService {
 
   // Get artist profile for user
   static async getArtistProfile(userId: string) {
-    const { data, error } = await supabase
+    const { data, error } = await supabase()
       .from('artist_profiles')
       .select('*')
       .eq('claimed_by_clerk_user_id', userId)
@@ -322,7 +332,7 @@ export class ClerkServerService {
 
   // Create artist profile
   static async createArtistProfile(userId: string, orgId: string, profileData: Partial<ArtistProfile>) {
-    const { data, error } = await supabase
+    const { data, error } = await supabase()
       .from('artist_profiles')
       .insert({
         organization_id: orgId,
@@ -342,7 +352,7 @@ export class ClerkServerService {
 
   // Update artist profile
   static async updateArtistProfile(profileId: string, updates: Partial<ArtistProfile>) {
-    const { data, error } = await supabase
+    const { data, error } = await supabase()
       .from('artist_profiles')
       .update(updates)
       .eq('id', profileId)

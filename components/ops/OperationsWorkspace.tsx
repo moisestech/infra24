@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useClerk } from '@clerk/nextjs'
 import { OPS_BUILD } from '@/lib/ops/build-info'
+import { AccessNotice, HoursReview } from '@/components/ops/HoursReview'
+import { TodayBoard, stateLabel, clock, type ServiceDay } from '@/components/ops/TodayBoard'
+import { approvedHoursReport } from '@/lib/ops/schedule'
 
 const VIEWS = ['Today', 'Week', 'Month', 'Availability', 'Team', 'Actions', 'Attendance', 'Reports'] as const
 type View = (typeof VIEWS)[number]
@@ -10,6 +13,8 @@ type View = (typeof VIEWS)[number]
 type Assignment = {
   id: string
   clerkUserId: string
+  staffId?: string
+  staffLabel?: string
   startsAt: string
   endsAt: string
   state: string
@@ -37,8 +42,12 @@ type WorkspaceData = {
   closures: { startsOn: string; endsOn: string }[]
   assignments: Assignment[]
   availability: AvailabilityRow[]
+  identities?: { id: string; label: string; identityState: string; clerkUserId: string | null }[]
+  serviceDays?: ServiceDay[]
   coverage: {
     requiredHours: number
+    coveredHours?: number
+    uncoveredHours?: number
     acceptedHours: number
     approvedHours: number
     proposedHours: number
@@ -99,7 +108,7 @@ function weekDates(anchor: string) {
 
 export function OperationsWorkspace({ slug, commit }: { slug: string; commit: string }) {
   const { signOut } = useClerk()
-  const [view, setView] = useState<View>('Week')
+  const [view, setView] = useState<View>('Today')
   const [data, setData] = useState<WorkspaceData | null>(null)
   const [message, setMessage] = useState('Loading saved operations records.')
   const [weekAnchor, setWeekAnchor] = useState('2026-12-07')
@@ -107,6 +116,7 @@ export function OperationsWorkspace({ slug, commit }: { slug: string; commit: st
   const [todayDate, setTodayDate] = useState('2026-12-08')
   const [importBody, setImportBody] = useState<{ provenance: string; rows: unknown[] } | null>(null)
   const [preview, setPreview] = useState<ImportPreview | null>(null)
+  const [issuedPath, setIssuedPath] = useState('')
   const coordinator = data?.role === 'coordinator'
 
   const load = useCallback(async () => {
@@ -145,7 +155,7 @@ export function OperationsWorkspace({ slug, commit }: { slug: string; commit: st
 
   return (
     <main className="mx-auto min-h-screen max-w-5xl overflow-x-hidden px-4 py-6">
-      <p className="text-sm text-neutral-500">DMINTI institutional operations</p>
+      <p className="text-sm text-neutral-500">{slug} institutional operations</p>
       <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Coordinator workspace</h1>
         <button
@@ -176,27 +186,98 @@ export function OperationsWorkspace({ slug, commit }: { slug: string; commit: st
         ))}
       </div>
 
+      {!data && (
+        <AccessNotice
+          kind={message.startsWith('Loading') ? 'loading' : 'denied'}
+          message={message.startsWith('Loading') ? 'Loading saved operations records.' : message || 'Request denied'}
+        />
+      )}
+
       {view === 'Today' && data && (
-        <section className="mt-6 space-y-4">
-          <h2 className="text-lg font-medium">Today</h2>
-          <label className="block text-sm">
-            Day
-            <input
-              type="date"
-              aria-label="Today"
-              value={todayDate}
-              className="mt-1 w-full rounded-md border px-3 py-3"
-              onChange={(event) => setTodayDate(event.target.value)}
-            />
-          </label>
-          <ul className="space-y-2 text-sm">
-            {data.assignments.filter((item) => item.startsAt.slice(0, 10) === todayDate).map((item) => (
-              <li key={item.id} className="rounded-md border p-3">
-                {item.clerkUserId} · {item.state} · {item.startsAt.slice(11, 16)}–{item.endsAt.slice(11, 16)}
-              </li>
-            ))}
-          </ul>
-        </section>
+        <>
+          <TodayBoard
+            day={(data.serviceDays || []).find((item) => item.serviceDate === todayDate) || null}
+            todayDate={todayDate}
+            onDate={(value) => setTodayDate(value)}
+            nowIso={new Date().toISOString()}
+            openingRecorded={data.checklists.some((item) => item.serviceDate === todayDate && item.kind === 'opening')}
+            maintenance={data.incidents.filter((item) => item.state === 'open').map((item) => ({ id: item.id, summary: item.summary }))}
+            attendanceCount={(() => {
+              const events = data.attendance.filter((item) => item.recordedAt.slice(0, 10) === todayDate)
+              if (events.length === 0) return null
+              const reversed = new Set(events.map((item) => item.reversesEventId).filter(Boolean))
+              return events.reduce((sum, item) => (item.reversesEventId || reversed.has(item.id) ? sum : sum + item.entries), 0)
+            })()}
+          />
+          <HoursReview
+            records={data.workingHours}
+            coordinator={coordinator}
+            onApprove={(hoursId) => {
+              void submit({ action: 'approve-hours', hoursId }, 'Working hours approved.')
+            }}
+          />
+          <form
+            className="mt-6 space-y-2"
+            onSubmit={(event) => {
+              event.preventDefault()
+              const form = new FormData(event.currentTarget)
+              void submit(
+                {
+                  action: 'working-hours',
+                  subjectId: data.actorId,
+                  activity: String(form.get('activity') || 'shift'),
+                  startedAt: `${todayDate}T16:00:00Z`,
+                  endedAt: `${todayDate}T20:00:00Z`,
+                },
+                'Working hours submitted.'
+              )
+            }}
+          >
+            <h2 className="text-lg font-medium">Submit working hours</h2>
+            <select name="activity" aria-label="Activity" className="w-full rounded-md border px-3 py-3" defaultValue="shift">
+              <option value="opening">Opening</option>
+              <option value="shift">Shift coverage</option>
+              <option value="break">Break</option>
+              <option value="technical">Technical support</option>
+              <option value="coordination">Coordination</option>
+            </select>
+            <button type="submit" className="rounded-md border px-4 py-3 text-sm">Submit hours</button>
+          </form>
+          <form
+            className="space-y-2"
+            onSubmit={(event) => {
+              event.preventDefault()
+              const form = new FormData(event.currentTarget)
+              void submit(
+                {
+                  action: 'attendance',
+                  roomId: String(form.get('roomId') || data.rooms[0]?.id || ''),
+                  entries: Number(form.get('entries') || 1),
+                },
+                'Attendance recorded.'
+              )
+            }}
+          >
+            <h2 className="text-lg font-medium">Attendance count</h2>
+            <input name="entries" type="number" min={1} aria-label="Entries" defaultValue={1} className="w-full rounded-md border px-3 py-3" />
+            <button type="submit" className="rounded-md border px-4 py-3 text-sm">Record entries</button>
+          </form>
+          {coordinator && (
+            <div className="space-y-2">
+              <button
+                type="button"
+                className="rounded-md border px-4 py-3 text-sm"
+                onClick={() => {
+                  const roomId = data.rooms[0]?.id
+                  if (!roomId) return
+                  void submit({ action: 'checklist', roomId, serviceDate: todayDate, kind: 'opening' }, 'Opening checklist saved.')
+                }}
+              >
+                Save opening checklist
+              </button>
+            </div>
+          )}
+        </>
       )}
 
       {view === 'Month' && data && (
@@ -217,7 +298,7 @@ export function OperationsWorkspace({ slug, commit }: { slug: string; commit: st
                 {data.assignments
                   .filter((item) => item.startsAt.slice(0, 10) === day)
                   .map((item) => (
-                    <p key={item.id} className="truncate text-xs">{item.state}</p>
+                    <p key={item.id} className="truncate rounded-sm bg-yellow-100 px-1 text-xs">{stateLabel(item.state)}</p>
                   ))}
               </section>
             ))}
@@ -233,8 +314,8 @@ export function OperationsWorkspace({ slug, commit }: { slug: string; commit: st
           </p>
           <p className="text-sm leading-6">
             {data.conflicts.length > 0
-              ? `Conflicts on ${data.conflicts.length} saved assignments. Saved hours stay as entered.`
-              : 'No overlapping accepted assignments.'}
+              ? `Personal conflicts on ${data.conflicts.length} saved assignments. Saved hours stay as entered.`
+              : 'No personal conflicts.'}
           </p>
           <label className="block text-sm">
             Week of
@@ -259,12 +340,12 @@ export function OperationsWorkspace({ slug, commit }: { slug: string; commit: st
                 {data.assignments
                   .filter((item) => item.startsAt.slice(0, 10) === day)
                   .map((item) => (
-                    <article key={item.id} className="mt-2 rounded-md border p-2 text-xs leading-5">
-                      <p>{item.clerkUserId}</p>
+                    <article key={item.id} className="mt-2 rounded-md border border-yellow-300 bg-yellow-100 p-2 text-xs leading-5">
+                      <p>{item.staffLabel || item.clerkUserId}</p>
                       <p>
-                        {item.startsAt.slice(11, 16)}–{item.endsAt.slice(11, 16)}
+                        {clock(item.startsAt)}–{clock(item.endsAt)}
                       </p>
-                      <p>{item.state}{data.conflicts.includes(item.id) ? ' · conflict' : ''}</p>
+                      <p>{stateLabel(item.state)}{data.conflicts.includes(item.id) ? ' · conflict' : ''}</p>
                     </article>
                   ))}
               </section>
@@ -370,6 +451,21 @@ export function OperationsWorkspace({ slug, commit }: { slug: string; commit: st
               </li>
             ))}
           </ul>
+          {coordinator && (
+            <form
+              className="space-y-3"
+              onSubmit={(event) => {
+                event.preventDefault()
+                const form = new FormData(event.currentTarget)
+                void submit({ action: 'register-fellow', label: String(form.get('label') || '') }, 'Pending fellow registered.')
+              }}
+            >
+              <h3 className="text-base font-medium">Register a fellow</h3>
+              <p className="text-sm leading-6">This stays pending until that person signs up. It does not create a login.</p>
+              <input name="label" aria-label="Pending fellow" placeholder="fellow-c" className="w-full rounded-md border px-3 py-3" />
+              <button type="submit" className="rounded-md border px-4 py-3 text-sm">Register fellow</button>
+            </form>
+          )}
           {coordinator && (
             <form
               className="space-y-3"
@@ -808,6 +904,14 @@ export function OperationsWorkspace({ slug, commit }: { slug: string; commit: st
           <p className="text-sm leading-6">
             Gap {data.coverage.gapHours}h · Conflicts {data.conflicts.length}
           </p>
+          <p className="text-sm leading-6">
+            Approved working hours this month:{' '}
+            {approvedHoursReport(data.workingHours, `${monthAnchor.slice(0, 7)}-01`, `${monthAnchor.slice(0, 7)}-31`).reduce(
+              (sum, item) => sum + item.hours,
+              0
+            )}
+            h. Scheduled assignment hours are not included.
+          </p>
           <button
             type="button"
             className="rounded-md border px-4 py-3 text-sm"
@@ -828,6 +932,81 @@ export function OperationsWorkspace({ slug, commit }: { slug: string; commit: st
           >
             Download schedule CSV
           </button>
+          {coordinator && (
+            <form
+              className="space-y-3"
+              onSubmit={(event) => {
+                event.preventDefault()
+                const form = new FormData(event.currentTarget)
+                void submit(
+                  {
+                    action: 'publish-report',
+                    startsOn: String(form.get('startsOn') || ''),
+                    endsOn: String(form.get('endsOn') || ''),
+                  },
+                  'Approved report snapshot saved.'
+                )
+              }}
+            >
+              <h3 className="text-base font-medium">Approve a client snapshot</h3>
+              <input name="startsOn" aria-label="Report start" defaultValue="2026-12-01" className="w-full rounded-md border px-3 py-3" />
+              <input name="endsOn" aria-label="Report end" defaultValue="2026-12-31" className="w-full rounded-md border px-3 py-3" />
+              <button type="submit" className="rounded-md border px-4 py-3 text-sm">Publish snapshot</button>
+            </form>
+          )}
+          {coordinator && (
+            <form
+              className="space-y-3"
+              onSubmit={(event) => {
+                event.preventDefault()
+                const form = new FormData(event.currentTarget)
+                void submit(
+                  {
+                    action: 'issue-report-link',
+                    audience: String(form.get('audience') || 'client'),
+                    startsOn: String(form.get('startsOn') || ''),
+                    endsOn: String(form.get('endsOn') || ''),
+                    expiresAt: String(form.get('expiresAt') || ''),
+                    includeHours: form.get('includeHours') === 'on',
+                  },
+                  'Report link issued.'
+                ).then((payload) => {
+                  if (payload?.accessPath) setIssuedPath(String(payload.accessPath))
+                })
+              }}
+            >
+              <h3 className="text-base font-medium">Issue a client link</h3>
+              <input name="audience" aria-label="Report audience" defaultValue="client" className="w-full rounded-md border px-3 py-3" />
+              <input name="startsOn" aria-label="Link start" defaultValue="2026-12-01" className="w-full rounded-md border px-3 py-3" />
+              <input name="endsOn" aria-label="Link end" defaultValue="2026-12-31" className="w-full rounded-md border px-3 py-3" />
+              <input name="expiresAt" aria-label="Link expiry" defaultValue="2026-12-31T23:00:00Z" className="w-full rounded-md border px-3 py-3" />
+              <label className="flex items-center gap-2 text-sm">
+                <input name="includeHours" type="checkbox" />
+                Include approved hours
+              </label>
+              <button type="submit" className="rounded-md border px-4 py-3 text-sm">Issue link</button>
+            </form>
+          )}
+          {issuedPath && (
+            <p className="break-all text-sm leading-6">Link issued once: {issuedPath}</p>
+          )}
+          {coordinator && (
+            <form
+              className="space-y-3"
+              onSubmit={(event) => {
+                event.preventDefault()
+                const form = new FormData(event.currentTarget)
+                void submit(
+                  { action: 'revoke-report-link', grantId: String(form.get('grantId') || '') },
+                  'Report link revoked.'
+                )
+              }}
+            >
+              <h3 className="text-base font-medium">Revoke a client link</h3>
+              <input name="grantId" aria-label="Grant id" className="w-full rounded-md border px-3 py-3" />
+              <button type="submit" className="rounded-md border px-4 py-3 text-sm">Revoke link</button>
+            </form>
+          )}
         </section>
       )}
 

@@ -1,8 +1,8 @@
-import { Resend } from 'resend';
+import type { Resend } from 'resend';
 import { getSupabaseAdmin } from '@/lib/supabase';
+import { lazyResend } from '@/lib/email/lazy-resend';
 
-// Initialize Resend client
-const resend = new Resend(process.env.RESEND_API_KEY);
+const resend = lazyResend();
 
 export interface EmailTemplate {
   subject: string;
