@@ -7,6 +7,8 @@ import {
 import { resolveSuggestedQuestionHandoff } from '@/lib/memory-agent/suggested-question-handoff'
 import { applyShowcaseExhibitionResponse } from '@/lib/memory-agent/apply-showcase-exhibition-response'
 import { dccInstitutionalMemorySuggestedQuestions } from '@/lib/dcc/dcc-institutional-memory-chips'
+import { readFileSync } from 'fs'
+import { join } from 'path'
 import nextConfig from '../../next.config.js'
 
 describe('withdrawn Edge Zones public surfaces', () => {
@@ -29,6 +31,11 @@ describe('withdrawn Edge Zones public surfaces', () => {
         /DCC Miami|Edge Zones|Touching Grass/i.test(`${entry.title} ${entry.description} ${entry.href}`)
       )
     ).toBe(false)
+    const opportunitiesPage = readFileSync(
+      join(process.cwd(), 'app/(marketing)/opportunities/page.tsx'),
+      'utf8'
+    )
+    expect(opportunitiesPage).not.toMatch(/Touching Grass|DCC partnership|Edge Zones/i)
   })
 
   it('does not hand off Touching Grass as a DCC-supported exhibition', () => {

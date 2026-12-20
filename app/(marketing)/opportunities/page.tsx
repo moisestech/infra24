@@ -86,8 +86,8 @@ export default function OpportunitiesIndexPage() {
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
           This page is public and indexable. Some linked pathways stay{' '}
           <span className="font-medium text-neutral-800 dark:text-neutral-200">unlisted in search</span>{' '}
-          until dates or roles are confirmed — for example, Touching Grass at Edge Zones remains
-          reachable by link but not in the sitemap until exhibition dates are set.
+          until dates or roles are confirmed. Withdrawn partnership pages are not listed here
+          and are not part of the public opportunities index.
         </p>
         <p className="mt-4 text-sm text-neutral-600 dark:text-neutral-400">
           Looking for funder or sponsorship materials? See{' '}
