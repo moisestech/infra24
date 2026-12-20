@@ -100,18 +100,6 @@ export const OPPORTUNITY_ENTRIES: OpportunityEntry[] = [
     tags: ['newsletter'],
   },
   {
-    id: 'touching_grass',
-    section: 'cultural',
-    title: 'Touching Grass (working title)',
-    description:
-      'Jordan Horton curates a group exhibition at Edge Zones Gallery with DCC Miami — technology, AFK presence, and disconnecting. Dates TBD.',
-    href: '/edgezones#concept',
-    status: 'coming_soon',
-    indexable: false,
-    tags: ['exhibition', 'edge-zones'],
-    deadline: 'Dates TBD',
-  },
-  {
     id: 'playwire',
     section: 'career',
     title: 'Playwire — publisher journey (concept)',
