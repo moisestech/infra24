@@ -95,12 +95,47 @@ export function sanitizeHostedError(message: string): string {
     .slice(0, 180)
 }
 
-export async function execHostedPsql(sql: string, timeout = 15000): Promise<string> {
+export function pgConfigFromEnv(env: NodeJS.ProcessEnv): Record<string, unknown> {
+  if (!env.PGHOST || !env.PGUSER || !env.PGDATABASE) {
+    throw new Error('Hosted CRM connection is unavailable')
+  }
+  return {
+    host: env.PGHOST,
+    port: Number(env.PGPORT || '5432'),
+    user: env.PGUSER,
+    password: env.PGPASSWORD,
+    database: env.PGDATABASE,
+    ssl: env.PGSSLMODE === 'disable' ? false : { rejectUnauthorized: false },
+    connectionTimeoutMillis: Number(env.PGCONNECT_TIMEOUT || '20') * 1000,
+  }
+}
+
+function firstResultText(rows: Array<Record<string, unknown>>): string {
+  if (rows.length === 0) return ''
+  const value = Object.values(rows[0] ?? {})[0]
+  return value == null ? '' : String(value)
+}
+
+export async function execHostedSql(sql: string, timeout = 15000): Promise<string> {
   const env = await hostedConnectionEnv()
-  const { stdout } = await execFileAsync(
-    psqlBin(),
-    ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-At', '-c', sql],
-    { timeout, maxBuffer: 20_000_000, env }
-  )
-  return stdout
+  const { Client } = await import('pg')
+  const client = new Client({
+    ...pgConfigFromEnv(env),
+    connectionTimeoutMillis: timeout,
+  })
+  await client.connect()
+  try {
+    await client.query('SET ROLE postgres')
+    const cleaned = sql.replace(/SET ROLE postgres\s*;/gi, '').trim()
+    const result = await client.query(cleaned)
+    const results = Array.isArray(result) ? result : [result]
+    const last = results.at(-1)
+    return firstResultText(last?.rows ?? [])
+  } finally {
+    await client.end()
+  }
+}
+
+export async function execHostedPsql(sql: string, timeout = 15000): Promise<string> {
+  return execHostedSql(sql, timeout)
 }
