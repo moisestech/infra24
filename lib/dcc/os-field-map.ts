@@ -30,8 +30,10 @@ export function publicMachineStatusLabel(
   switch (airtableStatus) {
     case DCC_MACHINE_STATUS.operational:
     case DCC_MACHINE_STATUS.serviceSoon:
+    case 'Available':
       return 'Available'
     case DCC_MACHINE_STATUS.maintenance:
+    case 'Busy':
       return 'In service'
     case DCC_MACHINE_STATUS.offline:
       return 'Offline'

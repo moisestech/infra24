@@ -7,6 +7,13 @@ import {
 import { requireDccOsConnection, type DccOsConnection } from '@/lib/dcc/os-config'
 import { DCC_JOB_FIELDS as F, DCC_JOB_STAGES } from '@/lib/dcc/os-field-map'
 import { appendChangeLog } from '@/lib/dcc/change-log'
+import { shadowHostedCrmRecord } from '@/lib/dcc/backoffice/hosted-crm-write'
+import {
+  isLiveCrmBase,
+  linkedRecordIds,
+  liveJobInquiryFields,
+  liveJobQuoteFields,
+} from '@/lib/dcc/live-crm-write'
 
 export const MAKE_NOTES_PREFIX = '[web:/make]'
 
@@ -51,7 +58,7 @@ function money(fields: Record<string, unknown>, key: string): number | null {
   return null
 }
 
-function mapJob(rec: AirtableRecord): DccJob {
+export function mapJob(rec: AirtableRecord): DccJob {
   return {
     id: rec.id,
     jobName: str(rec.fields, 'Job / Quote') ?? str(rec.fields, F.jobName) ?? '(unnamed job)',
@@ -94,6 +101,8 @@ export type CreateInquiryJobInput = {
   notesPrefix?: string
   actor?: string
   source?: string
+  contactName?: string
+  email?: string
 }
 
 /** Public /make write path — Inquiry only. Never sets quote/costs/machine. */
@@ -107,20 +116,35 @@ export async function createInquiryJob(
     input.estimateShown ? `\nEstimate shown: ${input.estimateShown}` : ''
   }`
 
-  const fields: Record<string, unknown> = {
-    [F.jobName]: input.jobName,
-    [F.stage]: DCC_JOB_STAGES.inquiry,
-    [F.customer]: [input.customerRecordId],
-    [F.tier]: input.tier,
-    [F.notes]: notes,
+  const fields: Record<string, unknown> = isLiveCrmBase(c.baseId)
+    ? liveJobInquiryFields({
+        jobName: input.jobName,
+        notes,
+        dueDate: input.dueDate,
+        tier: input.tier,
+        contactName: input.contactName,
+        email: input.email,
+      })
+    : {
+        [F.jobName]: input.jobName,
+        [F.stage]: DCC_JOB_STAGES.inquiry,
+        [F.customer]: [input.customerRecordId],
+        [F.tier]: input.tier,
+        [F.notes]: notes,
+      }
+  if (!isLiveCrmBase(c.baseId)) {
+    if (input.serviceRecordId) fields[F.service] = [input.serviceRecordId]
+    if (input.dueDate) fields[F.dueDate] = input.dueDate
   }
-  if (input.serviceRecordId) fields[F.service] = [input.serviceRecordId]
-  if (input.dueDate) fields[F.dueDate] = input.dueDate
 
   const [created] = await createAirtableRecords(c.baseId, c.tables.jobs, c.apiKey, [
     { fields },
   ])
   if (!created) throw new Error('Airtable create job returned no record')
+  if (isLiveCrmBase(c.baseId)) {
+    await linkLivePersonJob(c, input.customerRecordId, created.id)
+  }
+  await shadowHostedCrmRecord('jobs', created)
 
   await appendChangeLog(
     {
@@ -150,12 +174,15 @@ export async function setJobQuoteAmount(
     c.tables.jobs,
     c.apiKey,
     id,
-    {
-      [F.quoteAmount]: quoteAmount,
-      [F.machineReserve]: reserve,
-      [F.stage]: DCC_JOB_STAGES.quoted,
-    }
+    isLiveCrmBase(c.baseId)
+      ? liveJobQuoteFields(quoteAmount)
+      : {
+          [F.quoteAmount]: quoteAmount,
+          [F.machineReserve]: reserve,
+          [F.stage]: DCC_JOB_STAGES.quoted,
+        }
   )
+  await shadowHostedCrmRecord('jobs', updated)
   await appendChangeLog(
     {
       entity: 'Job',
@@ -168,4 +195,27 @@ export async function setJobQuoteAmount(
     c
   )
   return mapJob(updated)
+}
+
+async function linkLivePersonJob(
+  conn: DccOsConnection,
+  personId: string,
+  jobId: string
+): Promise<void> {
+  const people = await fetchAllRecords(conn.baseId, conn.tables.people, conn.apiKey)
+  const person = people.find((row) => row.id === personId)
+  if (!person) throw new Error('Live CRM person for the new job was not found')
+  const current = linkedRecordIds(person.fields['Jobs & Quotes'])
+  if (current.includes(jobId)) {
+    await shadowHostedCrmRecord('people', person)
+    return
+  }
+  const updated = await patchAirtableRecord(
+    conn.baseId,
+    conn.tables.people,
+    conn.apiKey,
+    personId,
+    { 'Jobs & Quotes': [...current, jobId] }
+  )
+  await shadowHostedCrmRecord('people', updated)
 }

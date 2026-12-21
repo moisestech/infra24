@@ -11,6 +11,8 @@ import {
   type PublicMachineStatusLabel,
 } from '@/lib/dcc/os-field-map'
 import { appendChangeLog } from '@/lib/dcc/change-log'
+import { shadowHostedCrmRecord } from '@/lib/dcc/backoffice/hosted-crm-write'
+import { isLiveCrmBase, liveMachineStatus } from '@/lib/dcc/live-crm-write'
 
 export type DccMachine = {
   id: string
@@ -31,7 +33,7 @@ function str(fields: Record<string, unknown>, key: string): string | undefined {
   return undefined
 }
 
-function mapMachine(rec: AirtableRecord): DccMachine {
+export function mapMachine(rec: AirtableRecord): DccMachine {
   const status = str(rec.fields, F.status) ?? DCC_MACHINE_STATUS.planned
   return {
     id: rec.id,
@@ -39,7 +41,7 @@ function mapMachine(rec: AirtableRecord): DccMachine {
     type: str(rec.fields, F.type),
     status,
     publicStatus: publicMachineStatusLabel(status),
-    buildVolume: str(rec.fields, F.buildVolume),
+    buildVolume: str(rec.fields, F.buildVolume) ?? str(rec.fields, 'Build Volume / Size'),
     materials: str(rec.fields, F.materials),
     whatItCanMake: str(rec.fields, F.whatItCanMake),
     notes: str(rec.fields, F.notes),
@@ -69,13 +71,15 @@ export async function setMachineStatus(
   conn?: DccOsConnection
 ): Promise<DccMachine> {
   const c = conn ?? requireDccOsConnection()
+  const nextStatus = isLiveCrmBase(c.baseId) ? liveMachineStatus(status) : status
   const updated = await patchAirtableRecord(
     c.baseId,
     c.tables.machines,
     c.apiKey,
     id,
-    { [F.status]: status }
+    { [F.status]: nextStatus }
   )
+  await shadowHostedCrmRecord('machines', updated)
   await appendChangeLog(
     {
       entity: 'Machine',
@@ -107,6 +111,7 @@ export async function logMaintenance(
     id,
     { [F.notes]: nextNotes }
   )
+  await shadowHostedCrmRecord('machines', updated)
   await appendChangeLog(
     {
       entity: 'Machine',

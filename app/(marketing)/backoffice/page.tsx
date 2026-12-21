@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { BackOfficeHome } from '@/components/dcc/backoffice/BackOfficeHome'
 import { readJobs, readMachines } from '@/lib/dcc/backoffice/crm-reads'
+import { hostedCrmReadyNotice } from '@/lib/dcc/backoffice/hosted-crm-read'
 import { machineStatusForCapacity } from '@/lib/dcc/backoffice/live-status'
 import { noticeFromRead, type StaffNotice, type TableRead } from '@/lib/dcc/backoffice/table-read'
 import { FABRICATION_MACHINES } from '@/lib/dcc/fabrication/machines-catalog'
@@ -28,10 +29,12 @@ function homeNotices(jobs: TableRead<unknown>, machines: TableRead<unknown>): St
     (notice): notice is StaffNotice => notice !== null
   )
   if (notices.length === 0) {
-    notices.push({
-      tone: 'ready',
-      text: 'Jobs were read from DCC CRM. The Anycubic is in the studio catalog, not a CRM machine row. Operators come from the operator catalog.',
-    })
+    notices.push(
+      hostedCrmReadyNotice() ?? {
+        tone: 'ready',
+        text: 'Jobs were read from DCC CRM. The Anycubic is in the studio catalog, not a CRM machine row. Operators come from the operator catalog.',
+      }
+    )
   }
   return notices
 }
