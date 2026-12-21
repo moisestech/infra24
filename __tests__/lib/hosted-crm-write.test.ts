@@ -7,12 +7,10 @@ import {
 
 describe('hosted CRM shadow write gate', () => {
   const originalWrite = process.env.DCC_CRM_HOSTED_WRITE
-  const originalNodeEnv = process.env.NODE_ENV
 
   afterEach(() => {
     if (originalWrite === undefined) delete process.env.DCC_CRM_HOSTED_WRITE
     else process.env.DCC_CRM_HOSTED_WRITE = originalWrite
-    process.env.NODE_ENV = originalNodeEnv
   })
 
   it('stays off unless the hosted write flag is set', () => {

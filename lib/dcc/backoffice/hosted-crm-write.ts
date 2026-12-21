@@ -153,7 +153,7 @@ INSERT INTO dcc_crm_private.network_signals (
   source_record_id, linked_record_ids, payload
 ) VALUES (
   '${id}',
-  ${sqlTextArray([...new Set(linked)])},
+  ${sqlTextArray(Array.from(new Set(linked)))},
   ${sqlJson(payload)}
 )
 ON CONFLICT (source_record_id) DO UPDATE SET
