@@ -95,7 +95,9 @@ export function sanitizeHostedError(message: string): string {
     .slice(0, 180)
 }
 
-export function pgConfigFromEnv(env: NodeJS.ProcessEnv): Record<string, unknown> {
+export function pgConfigFromEnv(
+  env: Record<string, string | undefined>
+): Record<string, unknown> {
   if (!env.PGHOST || !env.PGUSER || !env.PGDATABASE) {
     throw new Error('Hosted CRM connection is unavailable')
   }
