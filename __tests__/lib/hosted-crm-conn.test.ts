@@ -1,6 +1,7 @@
 import {
   envFromDatabaseUrl,
   hostedCrmProductionConnReady,
+  pgConfigFromEnv,
 } from '@/lib/dcc/backoffice/hosted-crm-conn'
 
 describe('hosted CRM production connection', () => {
@@ -20,5 +21,24 @@ describe('hosted CRM production connection', () => {
     expect(env.PGUSER).toBe('crm')
     expect(env.PGDATABASE).toBe('postgres')
     expect(env.PGSSLMODE).toBe('require')
+  })
+
+  it('builds a node-pg config from libpq env without exposing a URL', () => {
+    const config = pgConfigFromEnv({
+      PGHOST: 'db.example.test',
+      PGPORT: '6543',
+      PGUSER: 'crm',
+      PGPASSWORD: 'secret',
+      PGDATABASE: 'postgres',
+      PGSSLMODE: 'require',
+      PGCONNECT_TIMEOUT: '20',
+    })
+    expect(config).toMatchObject({
+      host: 'db.example.test',
+      port: 6543,
+      user: 'crm',
+      database: 'postgres',
+    })
+    expect(JSON.stringify(config)).not.toContain('postgresql://')
   })
 })

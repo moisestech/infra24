@@ -1,22 +1,16 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { homedir, tmpdir } from 'node:os'
-import path from 'node:path'
 import type { AirtableRecord } from '@/lib/airtable/client'
 import {
   enqueueHostedCrm,
-  hostedConnectionEnv,
+  execHostedSql,
   hostedCrmProductionConnReady,
-  psqlBin,
   sanitizeHostedError,
 } from '@/lib/dcc/backoffice/hosted-crm-conn'
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
+import {
+  loadHostedCrmTableSchema,
+  type SchemaField,
+} from '@/lib/dcc/backoffice/hosted-crm-schema'
 
-const execFileAsync = promisify(execFile)
 const RECORD_ID = /^rec[A-Za-z0-9]{14}$/
-
-type SchemaField = { id: string; name: string; type?: string }
-type SchemaTable = { name: string; fields: SchemaField[] }
 
 export type HostedShadowTable = 'people' | 'jobs' | 'machines' | 'network_signals'
 
@@ -27,22 +21,6 @@ export function isHostedCrmWriteEnabled(
   const production = env.NODE_ENV === 'production' || env.VERCEL === '1' || Boolean(env.VERCEL_ENV)
   if (production && !hostedCrmProductionConnReady(env)) return false
   return true
-}
-
-function exportRoot(): string {
-  return (
-    process.env.DCC_CRM_LOCAL_EXPORT?.trim() ||
-    path.join(homedir(), 'Library/Application Support/dcc-airtable-export-2026-12-21')
-  )
-}
-
-async function tableSchema(tableName: string): Promise<SchemaField[]> {
-  const schema = JSON.parse(await readFile(path.join(exportRoot(), 'schema.json'), 'utf8')) as {
-    tables?: SchemaTable[]
-  }
-  const table = schema.tables?.find((item) => item.name === tableName)
-  if (!table) throw new Error(`Hosted CRM schema map is missing ${tableName}`)
-  return table.fields
 }
 
 export function payloadFromAirtableFields(
@@ -192,21 +170,9 @@ const TABLE_SCHEMA_NAME: Record<HostedShadowTable, string> = {
 }
 
 async function upsertHostedRecord(table: HostedShadowTable, record: AirtableRecord): Promise<void> {
-  const schemaFields = await tableSchema(TABLE_SCHEMA_NAME[table])
+  const schemaFields = await loadHostedCrmTableSchema(TABLE_SCHEMA_NAME[table])
   const sql = hostedShadowUpsertSql(table, record, schemaFields)
-  const dir = await mkdtemp(path.join(tmpdir(), 'dcc-crm-shadow-'))
-  const file = path.join(dir, 'upsert.sql')
-  try {
-    await writeFile(file, sql, { mode: 0o600 })
-    const env = await hostedConnectionEnv()
-    await execFileAsync(psqlBin(), ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f', file], {
-      timeout: 20000,
-      maxBuffer: 2_000_000,
-      env,
-    })
-  } finally {
-    await rm(dir, { recursive: true, force: true })
-  }
+  await execHostedSql(sql, 20000)
 }
 
 export async function shadowHostedCrmRecord(

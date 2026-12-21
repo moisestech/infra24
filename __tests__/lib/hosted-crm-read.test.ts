@@ -3,6 +3,7 @@ import {
   isHostedCrmReadEnabled,
   recordsFromHostedRows,
 } from '@/lib/dcc/backoffice/hosted-crm-read'
+import { fieldIdToName } from '@/lib/dcc/backoffice/hosted-crm-schema'
 import { noticeFromRead } from '@/lib/dcc/backoffice/table-read'
 import { mapJob } from '@/lib/dcc/jobs'
 import { mapMachine } from '@/lib/dcc/machines'
@@ -45,6 +46,15 @@ describe('hosted CRM staff read gate', () => {
     expect(
       hostedCrmReadyNotice({ DCC_CRM_HOSTED_READ: '1', NODE_ENV: 'development' })?.text
     ).toContain('Machines')
+  })
+
+  it('builds a field-id map without needing local export files', () => {
+    expect(
+      fieldIdToName([
+        { id: 'fldName', name: 'Job / Quote' },
+        { id: 'fldStatus', name: 'Status' },
+      ])
+    ).toEqual({ fldName: 'Job / Quote', fldStatus: 'Status' })
   })
 
   it('maps hosted field ids onto the same staff job fields Airtable uses', () => {

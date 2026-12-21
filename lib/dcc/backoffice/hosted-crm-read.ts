@@ -1,13 +1,14 @@
-import { readFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import path from 'node:path'
 import type { AirtableRecord } from '@/lib/airtable/client'
 import {
   enqueueHostedCrm,
-  execHostedPsql,
+  execHostedSql,
+  hostedCrmProductionConnReady,
   sanitizeHostedError,
 } from '@/lib/dcc/backoffice/hosted-crm-conn'
-import { hostedCrmProductionConnReady } from '@/lib/dcc/backoffice/hosted-crm-conn'
+import {
+  fieldIdToName,
+  loadHostedCrmTableSchema,
+} from '@/lib/dcc/backoffice/hosted-crm-schema'
 import type { StaffNotice } from '@/lib/dcc/backoffice/table-read'
 
 export const HOSTED_CRM_TABLE_ID = 'hosted-crm-private'
@@ -17,9 +18,6 @@ type HostedRow = {
   id: string
   payload: Record<string, unknown>
 }
-
-type SchemaField = { id: string; name: string }
-type SchemaTable = { name: string; fields: SchemaField[] }
 
 export function isHostedCrmReadEnabled(
   env: Record<string, string | undefined> = process.env
@@ -54,22 +52,8 @@ export function recordsFromHostedRows(
   })
 }
 
-function exportRoot(): string {
-  return (
-    process.env.DCC_CRM_LOCAL_EXPORT?.trim() ||
-    path.join(homedir(), 'Library/Application Support/dcc-airtable-export-2026-12-21')
-  )
-}
-
-async function fieldIdToName(tableName: string): Promise<Record<string, string>> {
-  const schema = JSON.parse(await readFile(path.join(exportRoot(), 'schema.json'), 'utf8')) as {
-    tables?: SchemaTable[]
-  }
-  const table = schema.tables?.find((item) => item.name === tableName)
-  if (!table) throw new Error(`Hosted CRM schema map is missing ${tableName}`)
-  const map: Record<string, string> = {}
-  for (const field of table.fields) map[field.id] = field.name
-  return map
+async function hostedFieldIdToName(tableName: string): Promise<Record<string, string>> {
+  return enqueueHostedCrm(async () => fieldIdToName(await loadHostedCrmTableSchema(tableName)))
 }
 
 const HOSTED_RELATIONS = {
@@ -83,7 +67,7 @@ async function queryHostedRows(table: keyof typeof HOSTED_RELATIONS): Promise<Ho
   const sql = `SET ROLE postgres; SELECT COALESCE(json_agg(json_build_object('id', source_record_id, 'payload', payload) ORDER BY source_record_id), '[]'::json)::text FROM ${relation}`
   return enqueueHostedCrm(async () => {
     try {
-      const stdout = await execHostedPsql(sql)
+      const stdout = await execHostedSql(sql)
       const jsonLine = stdout
         .split('\n')
         .map((line) => line.trim())
@@ -100,16 +84,16 @@ async function queryHostedRows(table: keyof typeof HOSTED_RELATIONS): Promise<Ho
 }
 
 export async function readHostedPeopleRecords(): Promise<AirtableRecord[]> {
-  const [rows, names] = await Promise.all([queryHostedRows('people'), fieldIdToName('People')])
+  const [rows, names] = await Promise.all([queryHostedRows('people'), hostedFieldIdToName('People')])
   return recordsFromHostedRows(rows, names)
 }
 
 export async function readHostedJobRecords(): Promise<AirtableRecord[]> {
-  const [rows, names] = await Promise.all([queryHostedRows('jobs'), fieldIdToName('Jobs & Quotes')])
+  const [rows, names] = await Promise.all([queryHostedRows('jobs'), hostedFieldIdToName('Jobs & Quotes')])
   return recordsFromHostedRows(rows, names)
 }
 
 export async function readHostedMachineRecords(): Promise<AirtableRecord[]> {
-  const [rows, names] = await Promise.all([queryHostedRows('machines'), fieldIdToName('Machines')])
+  const [rows, names] = await Promise.all([queryHostedRows('machines'), hostedFieldIdToName('Machines')])
   return recordsFromHostedRows(rows, names)
 }
