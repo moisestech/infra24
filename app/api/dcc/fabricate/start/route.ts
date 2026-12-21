@@ -75,6 +75,8 @@ export async function POST(req: Request) {
         {
           jobName: `${input.name} — ${input.projectTitle}`,
           customerRecordId: person.recordId,
+          contactName: input.name,
+          email: input.email,
           tier: input.isAssociate ? 'Associate' : 'Public',
           dueDate:
             input.deadline && /^\d{4}-\d{2}-\d{2}$/.test(input.deadline)

@@ -1,10 +1,18 @@
 import { fetchAllRecords, type AirtableRecord } from '@/lib/airtable/client'
+import {
+  HOSTED_CRM_BASE_ID,
+  HOSTED_CRM_TABLE_ID,
+  isHostedCrmReadEnabled,
+  readHostedJobRecords,
+  readHostedMachineRecords,
+  readHostedPeopleRecords,
+} from '@/lib/dcc/backoffice/hosted-crm-read'
 import { readTable, type TableRead } from '@/lib/dcc/backoffice/table-read'
 import { listBookings, type DccBooking } from '@/lib/dcc/bookings'
 import { FABRICATION_OPERATORS } from '@/lib/dcc/fabrication/operators'
 import { mapLegacyJobStage } from '@/lib/dcc/fabrication-os/legacy-map'
-import { listJobs, type DccJob } from '@/lib/dcc/jobs'
-import { listPublicMachines, type DccMachine } from '@/lib/dcc/machines'
+import { listJobs, mapJob, type DccJob } from '@/lib/dcc/jobs'
+import { listPublicMachines, mapMachine, type DccMachine } from '@/lib/dcc/machines'
 import { listTransactions, type DccTransaction } from '@/lib/dcc/transactions'
 import { DEFAULT_DCC_PEOPLE_FIELD_MAP as PEOPLE } from '@/lib/network-builder/field-map'
 
@@ -30,10 +38,18 @@ export type StaffRow = {
 }
 
 export function readJobs(): Promise<TableRead<DccJob>> {
+  if (isHostedCrmReadEnabled()) {
+    return readHostedStaffTable('Jobs', async () => (await readHostedJobRecords()).map(mapJob))
+  }
   return readTable('Jobs', 'jobs', (conn) => listJobs(conn))
 }
 
 export function readMachines(): Promise<TableRead<DccMachine>> {
+  if (isHostedCrmReadEnabled()) {
+    return readHostedStaffTable('Machines', async () =>
+      (await readHostedMachineRecords()).map(mapMachine)
+    )
+  }
   return readTable('Machines', 'machines', (conn) => listPublicMachines(conn))
 }
 
@@ -46,10 +62,38 @@ export function readTransactions(): Promise<TableRead<DccTransaction>> {
 }
 
 export function readPeople(): Promise<TableRead<StaffPerson>> {
+  if (isHostedCrmReadEnabled()) {
+    return readHostedStaffTable('People', async () => (await readHostedPeopleRecords()).map(mapPerson))
+  }
   return readTable('People', 'people', async (conn) => {
     const rows = await fetchAllRecords(conn.baseId, conn.tables.people, conn.apiKey)
     return rows.map(mapPerson)
   })
+}
+
+async function readHostedStaffTable<T>(
+  tableName: string,
+  load: () => Promise<T[]>
+): Promise<TableRead<T>> {
+  try {
+    const records = await load()
+    return {
+      status: 'records',
+      records,
+      tableName,
+      tableId: HOSTED_CRM_TABLE_ID,
+      baseId: HOSTED_CRM_BASE_ID,
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Hosted CRM read failed'
+    return {
+      status: 'forbidden',
+      tableName,
+      tableId: HOSTED_CRM_TABLE_ID,
+      baseId: HOSTED_CRM_BASE_ID,
+      detail: message.slice(0, 180),
+    }
+  }
 }
 
 export function activeOperatorCount(): number {

@@ -59,6 +59,8 @@ export async function POST(req: Request) {
       {
         jobName: `${input.name} — ${shortDesc}`,
         customerRecordId: person.recordId,
+        contactName: input.name,
+        email: input.email,
         tier,
         dueDate: input.deadline || undefined,
         estimateShown: estimate.label,

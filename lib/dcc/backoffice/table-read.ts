@@ -64,6 +64,12 @@ export function noticeFromRead(read: TableRead<unknown>): StaffNotice | null {
     }
   }
   const extra = read.detail ? ` ${read.detail}` : ''
+  if (read.baseId === 'hosted') {
+    return {
+      tone: 'failure',
+      text: `The hosted private CRM copy cannot read ${read.tableName}.${extra}`,
+    }
+  }
   return {
     tone: 'failure',
     text: `The Airtable token cannot read ${read.tableName} (${read.tableId}) on base ${read.baseId}. The token needs data.records:read on INFRA24 CRM.${extra}`,
