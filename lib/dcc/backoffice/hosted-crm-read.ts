@@ -7,6 +7,7 @@ import {
   execHostedPsql,
   sanitizeHostedError,
 } from '@/lib/dcc/backoffice/hosted-crm-conn'
+import { hostedCrmProductionConnReady } from '@/lib/dcc/backoffice/hosted-crm-conn'
 import type { StaffNotice } from '@/lib/dcc/backoffice/table-read'
 
 export const HOSTED_CRM_TABLE_ID = 'hosted-crm-private'
@@ -24,8 +25,8 @@ export function isHostedCrmReadEnabled(
   env: Record<string, string | undefined> = process.env
 ): boolean {
   if (env.DCC_CRM_HOSTED_READ !== '1') return false
-  if (env.NODE_ENV === 'production') return false
-  if (env.VERCEL === '1' || Boolean(env.VERCEL_ENV)) return false
+  const production = env.NODE_ENV === 'production' || env.VERCEL === '1' || Boolean(env.VERCEL_ENV)
+  if (production && !hostedCrmProductionConnReady(env)) return false
   return true
 }
 

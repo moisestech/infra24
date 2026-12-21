@@ -18,6 +18,37 @@ export function supabaseWorkdir(): string {
   return process.env.DCC_CRM_SUPABASE_WORKDIR?.trim() || process.cwd()
 }
 
+export function hostedDatabaseUrl(
+  env: Record<string, string | undefined> = process.env
+): string | undefined {
+  return env.DCC_CRM_DATABASE_URL?.trim() || undefined
+}
+
+export function hostedCrmProductionConnReady(
+  env: Record<string, string | undefined> = process.env
+): boolean {
+  return Boolean(hostedDatabaseUrl(env))
+}
+
+export function envFromDatabaseUrl(url: string): NodeJS.ProcessEnv {
+  const parsed = new URL(url)
+  if (parsed.protocol !== 'postgres:' && parsed.protocol !== 'postgresql:') {
+    throw new Error('Hosted CRM connection is unavailable')
+  }
+  const env: NodeJS.ProcessEnv = { ...process.env }
+  env.PGHOST = parsed.hostname
+  env.PGPORT = parsed.port || '5432'
+  env.PGUSER = decodeURIComponent(parsed.username)
+  env.PGPASSWORD = decodeURIComponent(parsed.password)
+  env.PGDATABASE = decodeURIComponent(parsed.pathname.replace(/^\//, '') || 'postgres')
+  env.PGSSLMODE = parsed.searchParams.get('sslmode') || 'require'
+  env.PGCONNECT_TIMEOUT = '20'
+  if (!env.PGHOST || !env.PGUSER || !env.PGDATABASE) {
+    throw new Error('Hosted CRM connection is unavailable')
+  }
+  return env
+}
+
 export function psqlBin(): string {
   return process.env.DCC_CRM_PSQL?.trim() || '/opt/homebrew/opt/postgresql@17/bin/psql'
 }
@@ -42,6 +73,11 @@ export function parseDumpEnv(script: string): NodeJS.ProcessEnv {
 }
 
 export async function hostedConnectionEnv(): Promise<NodeJS.ProcessEnv> {
+  const url = hostedDatabaseUrl()
+  if (url) return envFromDatabaseUrl(url)
+  if (process.env.NODE_ENV === 'production' || process.env.VERCEL === '1' || process.env.VERCEL_ENV) {
+    throw new Error('Hosted CRM connection is unavailable')
+  }
   const { stdout } = await execFileAsync(
     'supabase',
     ['db', 'dump', '--workdir', supabaseWorkdir(), '--linked', '--yes', '--dry-run'],
