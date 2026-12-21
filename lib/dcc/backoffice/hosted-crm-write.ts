@@ -5,6 +5,7 @@ import type { AirtableRecord } from '@/lib/airtable/client'
 import {
   enqueueHostedCrm,
   hostedConnectionEnv,
+  hostedCrmProductionConnReady,
   psqlBin,
   sanitizeHostedError,
 } from '@/lib/dcc/backoffice/hosted-crm-conn'
@@ -17,14 +18,14 @@ const RECORD_ID = /^rec[A-Za-z0-9]{14}$/
 type SchemaField = { id: string; name: string; type?: string }
 type SchemaTable = { name: string; fields: SchemaField[] }
 
-export type HostedShadowTable = 'people' | 'jobs' | 'machines'
+export type HostedShadowTable = 'people' | 'jobs' | 'machines' | 'network_signals'
 
 export function isHostedCrmWriteEnabled(
   env: Record<string, string | undefined> = process.env
 ): boolean {
   if (env.DCC_CRM_HOSTED_WRITE !== '1') return false
-  if (env.NODE_ENV === 'production') return false
-  if (env.VERCEL === '1' || Boolean(env.VERCEL_ENV)) return false
+  const production = env.NODE_ENV === 'production' || env.VERCEL === '1' || Boolean(env.VERCEL_ENV)
+  if (production && !hostedCrmProductionConnReady(env)) return false
   return true
 }
 
@@ -148,7 +149,8 @@ ON CONFLICT (source_record_id) DO UPDATE SET
   payload = EXCLUDED.payload;
 `
   }
-  return `
+  if (table === 'machines') {
+    return `
 SET ROLE postgres;
 INSERT INTO dcc_crm_private.machines (
   source_record_id, public_machine, job_ids, payload
@@ -163,12 +165,30 @@ ON CONFLICT (source_record_id) DO UPDATE SET
   job_ids = EXCLUDED.job_ids,
   payload = EXCLUDED.payload;
 `
+  }
+  const linked = schemaFields
+    .filter((field) => field.type === 'multipleRecordLinks')
+    .flatMap((field) => linkIds(payload, schemaFields, field.name))
+  return `
+SET ROLE postgres;
+INSERT INTO dcc_crm_private.network_signals (
+  source_record_id, linked_record_ids, payload
+) VALUES (
+  '${id}',
+  ${sqlTextArray([...new Set(linked)])},
+  ${sqlJson(payload)}
+)
+ON CONFLICT (source_record_id) DO UPDATE SET
+  linked_record_ids = EXCLUDED.linked_record_ids,
+  payload = EXCLUDED.payload;
+`
 }
 
 const TABLE_SCHEMA_NAME: Record<HostedShadowTable, string> = {
   people: 'People',
   jobs: 'Jobs & Quotes',
   machines: 'Machines',
+  network_signals: 'Network Signals',
 }
 
 async function upsertHostedRecord(table: HostedShadowTable, record: AirtableRecord): Promise<void> {

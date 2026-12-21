@@ -13,7 +13,7 @@ describe('hosted CRM staff read gate', () => {
     expect(hostedCrmReadyNotice({ NODE_ENV: 'development' })).toBeNull()
   })
 
-  it('turns on only for a local non-production process', () => {
+  it('turns on for local processes, and for production only with a database URL', () => {
     expect(
       isHostedCrmReadEnabled({ DCC_CRM_HOSTED_READ: '1', NODE_ENV: 'development' })
     ).toBe(true)
@@ -23,10 +23,25 @@ describe('hosted CRM staff read gate', () => {
     expect(
       isHostedCrmReadEnabled({
         DCC_CRM_HOSTED_READ: '1',
+        NODE_ENV: 'production',
+        DCC_CRM_DATABASE_URL: 'postgresql://crm:secret@localhost:5432/postgres',
+      })
+    ).toBe(true)
+    expect(
+      isHostedCrmReadEnabled({
+        DCC_CRM_HOSTED_READ: '1',
         NODE_ENV: 'development',
         VERCEL: '1',
       })
     ).toBe(false)
+    expect(
+      isHostedCrmReadEnabled({
+        DCC_CRM_HOSTED_READ: '1',
+        NODE_ENV: 'development',
+        VERCEL: '1',
+        DCC_CRM_DATABASE_URL: 'postgresql://crm:secret@localhost:5432/postgres',
+      })
+    ).toBe(true)
     expect(
       hostedCrmReadyNotice({ DCC_CRM_HOSTED_READ: '1', NODE_ENV: 'development' })?.text
     ).toContain('Machines')
