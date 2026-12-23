@@ -16,6 +16,7 @@ export async function appendChangeLog(
   conn?: DccOsConnection
 ): Promise<void> {
   const c = conn ?? requireDccOsConnection()
+  if (!c.tables.changeLog.trim()) return
   const name = `${entry.action} — ${entry.entity}${entry.entityId ? ` ${entry.entityId}` : ''}`
   await createAirtableRecords(c.baseId, c.tables.changeLog, c.apiKey, [
     {

@@ -5,6 +5,8 @@ import {
   type AirtableRecord,
 } from '@/lib/airtable/client'
 import { DEFAULT_DCC_PEOPLE_FIELD_MAP } from '@/lib/network-builder/field-map'
+import { shadowHostedCrmRecord } from '@/lib/dcc/backoffice/hosted-crm-write'
+import { isLiveCrmBase, livePeopleWriteFields } from '@/lib/dcc/live-crm-write'
 
 const F = DEFAULT_DCC_PEOPLE_FIELD_MAP
 
@@ -39,14 +41,17 @@ export async function upsertPersonRecord(
   fields: Record<string, unknown>
 ): Promise<UpsertPersonResult> {
   const existing = await findPersonByEmail(baseId, tableId, apiKey, email)
+  const writeFields = isLiveCrmBase(baseId) ? livePeopleWriteFields(fields) : fields
 
   if (existing) {
-    const record = await patchAirtableRecord(baseId, tableId, apiKey, existing.id, fields)
+    const record = await patchAirtableRecord(baseId, tableId, apiKey, existing.id, writeFields)
+    await shadowHostedCrmRecord('people', record)
     return { recordId: record.id, updated: true, record }
   }
 
-  const [record] = await createAirtableRecords(baseId, tableId, apiKey, [{ fields }])
+  const [record] = await createAirtableRecords(baseId, tableId, apiKey, [{ fields: writeFields }])
   if (!record) throw new Error('Airtable create returned no record')
+  await shadowHostedCrmRecord('people', record)
   return { recordId: record.id, updated: false, record }
 }
 

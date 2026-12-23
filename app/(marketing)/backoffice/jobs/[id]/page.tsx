@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { Briefcase } from 'lucide-react'
 import { StaffPage } from '@/components/dcc/backoffice/StaffSection'
 import { readJobs, readPeople } from '@/lib/dcc/backoffice/crm-reads'
+import { hostedCrmReadyNotice } from '@/lib/dcc/backoffice/hosted-crm-read'
 import { noticeFromRead } from '@/lib/dcc/backoffice/table-read'
 import type { DccJob } from '@/lib/dcc/jobs'
 
@@ -41,7 +42,9 @@ function facts(job: DccJob): { label: string; value: string }[] {
 
 export default async function JobDetailPage({ params }: JobDetailPageProps) {
   const [read, people] = await Promise.all([readJobs(), readPeople()])
-  const notice = noticeFromRead(read)
+  const notices = [hostedCrmReadyNotice(), noticeFromRead(read)].filter(
+    (notice): notice is NonNullable<typeof notice> => notice !== null
+  )
   const job = read.status === 'records' ? read.records.find((row) => row.id === params.id) : undefined
   const person =
     job && people.status === 'records'
@@ -58,7 +61,7 @@ export default async function JobDetailPage({ params }: JobDetailPageProps) {
       lede="Staff detail from DCC CRM. A quote amount is the stored quote, not money collected. The person match is by name until Jobs has a People link field."
       icon={Briefcase}
       token="cyan"
-      notices={notice ? [notice] : []}
+      notices={notices}
     >
       <p className="mt-6">
         <Link href="/backoffice/jobs" className="text-sm font-medium text-neutral-700 underline dark:text-neutral-200">
