@@ -138,6 +138,8 @@ Thumbs.db
 
 # Local / dated eval reports (commit fixtures under __tests__/fixtures only)
 reports/
+!app/reports/
+!app/reports/**
 
 # Test files
 test-results/
