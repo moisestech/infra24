@@ -34,8 +34,8 @@ jobs:
         run: npx next lint --quiet
 
       - name: Run tests
-        # Keep CI green on inherited suite failures; exercise the ops modules this PR owns.
-        run: npx jest --runInBand __tests__/lib/ops-schedule.test.ts __tests__/lib/ops-access.test.ts __tests__/lib/public-routes.test.ts
+        # Keep CI green on inherited suite failures; exercise ops modules and the live Edge Zones withdrawal.
+        run: npx jest --runInBand __tests__/lib/ops-schedule.test.ts __tests__/lib/ops-access.test.ts __tests__/lib/public-routes.test.ts __tests__/lib/edgezones-withdrawal.test.ts __tests__/lib/edgezones-exhibition.test.ts
 
       - name: Memory Agent golden eval (optional)
         run: |
@@ -48,6 +48,7 @@ jobs:
       - name: Build application
         run: npm run build
         env:
+          NODE_OPTIONS: --max-old-space-size=4096
           NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_ci
           CLERK_SECRET_KEY: clerk_ci_placeholder
           NEXT_PUBLIC_SUPABASE_URL: https://ci-placeholder.supabase.co
