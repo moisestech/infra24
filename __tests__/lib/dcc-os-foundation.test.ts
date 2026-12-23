@@ -46,6 +46,8 @@ describe('machine public status', () => {
   it('maps Service Soon to Available', () => {
     expect(publicMachineStatusLabel('Service Soon')).toBe('Available')
     expect(publicMachineStatusLabel('Operational')).toBe('Available')
+    expect(publicMachineStatusLabel('Available')).toBe('Available')
+    expect(publicMachineStatusLabel('Busy')).toBe('In service')
     expect(publicMachineStatusLabel('Maintenance')).toBe('In service')
     expect(publicMachineStatusLabel('Offline')).toBe('Offline')
     expect(publicMachineStatusLabel('Planned / Not Acquired')).toBe('Coming soon')

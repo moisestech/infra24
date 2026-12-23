@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { Cpu } from 'lucide-react'
 import { StaffPage, StaffRecords } from '@/components/dcc/backoffice/StaffSection'
 import { presentMachine, readMachines, type StaffRow } from '@/lib/dcc/backoffice/crm-reads'
+import { hostedCrmReadyNotice } from '@/lib/dcc/backoffice/hosted-crm-read'
 import { noticeFromRead, type StaffNotice } from '@/lib/dcc/backoffice/table-read'
 import { FABRICATION_MACHINES, machineAccessLabel } from '@/lib/dcc/fabrication/machines-catalog'
 
@@ -27,6 +28,8 @@ export default async function MachinesPage() {
       text: 'The Anycubic Photon Mono M7 Max is Leo’s printer. DCC can schedule it. CRM Machines still has no row for it.',
     },
   ]
+  const hostedNotice = hostedCrmReadyNotice()
+  if (hostedNotice) notices.push(hostedNotice)
   if (notice) notices.push(notice)
   const rows = [...catalogRows(), ...(read.status === 'records' ? read.records.map(presentMachine) : [])]
   return (

@@ -4,6 +4,7 @@ import {
   fetchAllRecords,
   patchAirtableRecord,
 } from '@/lib/airtable/client'
+import { shadowHostedCrmRecord } from '@/lib/dcc/backoffice/hosted-crm-write'
 
 export const dynamic = 'force-dynamic'
 
@@ -110,9 +111,11 @@ async function saveInAirtable(input: ValidInterest, apiKey: string, baseId: stri
     filterFormula: `{Signal} = '${escapeFormula(signal)}'`,
   })
   if (previous.length > 0) {
-    await patchAirtableRecord(baseId, SIGNAL_TABLE_ID, apiKey, previous[0].id, fields)
+    const updated = await patchAirtableRecord(baseId, SIGNAL_TABLE_ID, apiKey, previous[0].id, fields)
+    await shadowHostedCrmRecord('network_signals', updated)
   } else {
-    await createAirtableRecords(baseId, SIGNAL_TABLE_ID, apiKey, [{ fields }])
+    const [created] = await createAirtableRecords(baseId, SIGNAL_TABLE_ID, apiKey, [{ fields }])
+    if (created) await shadowHostedCrmRecord('network_signals', created)
   }
 }
 
