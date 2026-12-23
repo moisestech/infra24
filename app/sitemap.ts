@@ -6,7 +6,7 @@ import { getSiteUrl } from '@/lib/marketing/site-url';
 const EXTRA_PATHS = ['/platform', '/soho-house-ai-assistant'] as const;
 
 /** Draft / proposal pages — accessible by URL but excluded until public launch. */
-const SITEMAP_EXCLUDED = new Set(['/edgezones']);
+const SITEMAP_EXCLUDED = new Set(['/edgezones', '/edgezones/qr', '/o/edgezones/map']);
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const base = getSiteUrl();

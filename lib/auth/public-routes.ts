@@ -100,7 +100,7 @@ export function isPublicRoute(rawPathname: string): boolean {
     '/knight',
     /** Born-Digital Era public marketing surfaces. */
     '/era',
-    /** DCC Index signup + Edge Zones partnership portal (QR / print). */
+    /** DCC Index signup. Withdrawn Edge Zones partnership pages stay reachable so they can 404. */
     '/dcc',
     '/edgezones',
     '/join',

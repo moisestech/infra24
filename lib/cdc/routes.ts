@@ -300,9 +300,9 @@ const pages: CdcPageDef[] = [
   }),
   p({
     path: '/edgezones',
-    title: 'DCC Miami × Edge Zones',
+    title: 'Withdrawn Edge Zones proposal',
     description:
-      'Partnership portal for DCC Miami and Edge Zones — artists, programs, support model, archive, and pathways to join Miami’s digital culture map.',
+      'The former DCC × Edge Zones partnership proposal is withdrawn and is not a public DCC surface.',
     layout: 'default',
   }),
   p({

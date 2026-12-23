@@ -210,11 +210,6 @@ const nextConfig = {
         destination: '/workshop/saturday-lab/:path*',
         permanent: false,
       },
-      /** Edge Zones partnership PDF pathways → single-page anchors */
-      { source: '/edgezones/support', destination: '/edgezones#support', permanent: false },
-      { source: '/edgezones/artists', destination: '/edgezones#artists', permanent: false },
-      { source: '/edgezones/programs', destination: '/edgezones#programs', permanent: false },
-      { source: '/edgezones/archive', destination: '/edgezones#archive', permanent: false },
       /** Recruiter-safe Applied AI demo aliases → DCC Memory Agent */
       {
         source: '/memory-agent',

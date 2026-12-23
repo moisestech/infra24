@@ -67,10 +67,6 @@ const PREFACE_BY_ORG: Record<string, Record<string, string>> = {
     'what is the timeline for the capital project':
       "I'll pull up the latest on permitting, contractor bids, and groundbreaking timing.",
   },
-  dcc: {
-    'tell me about the touching grass exhibition':
-      "I'll pull up Touching Grass — Jordan Horton's exhibition at Edge Zones, supported by DCC Miami.",
-  },
   sohohouse: {
     'what should members experience this week':
       "I'll map member routes and what's worth experiencing this week.",
