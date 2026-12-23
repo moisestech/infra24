@@ -2,15 +2,16 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { createClient } from '@/lib/supabase';
 import { requireOrganizationStaff } from '@/lib/security/require-organization-staff';
+import { organizationIdFromRequest } from '@/lib/security/organization-id-from-request';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: Promise<{ orgId: string }> }
+  context: { params?: Promise<{ orgId: string }> | { orgId: string } } = {}
 ) {
   try {
-    const { orgId } = await params;
+    const orgId = await organizationIdFromRequest(request, context);
     const access = await requireOrganizationStaff(orgId);
     if (!access.ok) {
       return NextResponse.json({ error: access.error }, { status: access.status, headers: { 'Cache-Control': 'private, no-store' } });
@@ -80,12 +81,12 @@ export async function GET(
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: Promise<{ orgId: string }> }
+  context: { params?: Promise<{ orgId: string }> | { orgId: string } } = {}
 ) {
   try {
     const { userId } = await auth();
     const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
-    const { orgId } = await params;
+    const orgId = await organizationIdFromRequest(request, context);
     const body = await request.json();
 
     const {

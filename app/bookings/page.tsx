@@ -59,6 +59,7 @@ export default function BookingsPage() {
   const { tenantConfig } = useTenant()
   const [bookings, setBookings] = useState<Booking[]>([])
   const [loading, setLoading] = useState(true)
+  const [accessError, setAccessError] = useState<string | null>(null)
   const [searchTerm, setSearchTerm] = useState('')
   const [filters, setFilters] = useState<BookingFilters>({
     when: 'today',
@@ -89,10 +90,21 @@ export default function BookingsPage() {
 
       const response = await fetch(`/api/bookings?${params}`)
       const data = await response.json()
+      if (!response.ok) {
+        setBookings([])
+        setAccessError(
+          response.status === 401 || response.status === 403
+            ? 'Sign in with organization staff access to view bookings.'
+            : (data.error || 'Failed to fetch bookings')
+        )
+        return
+      }
+      setAccessError(null)
       setBookings(data.bookings || [])
     } catch (error) {
       console.error('Error fetching bookings:', error)
       setBookings([])
+      setAccessError('Failed to fetch bookings')
     } finally {
       setLoading(false)
     }
@@ -191,6 +203,9 @@ export default function BookingsPage() {
           <p className="text-gray-600 dark:text-gray-400">
             Manage consultations and appointments
           </p>
+          {accessError && (
+            <p className="mt-3 text-sm text-red-600 dark:text-red-400">{accessError}</p>
+          )}
         </div>
 
         {/* Filters and Search */}

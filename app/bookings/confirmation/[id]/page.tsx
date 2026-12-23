@@ -70,15 +70,15 @@ export default function BookingConfirmationPage() {
     try {
       setLoading(true)
       
-      // Fetch booking details
-      const bookingResponse = await fetch(`/api/bookings?org_id=2133fe94-fb12-41f8-ab37-ea4acd4589f6&booking_id=${bookingId}`)
+      // Fetch this booking by ID. The staff-only list endpoint is not used here.
+      const bookingResponse = await fetch(`/api/bookings/${bookingId}`)
       const bookingData = await bookingResponse.json()
       
       if (!bookingResponse.ok) {
         throw new Error(bookingData.error || 'Failed to fetch booking')
       }
 
-      const bookingDetails = bookingData.bookings?.[0]
+      const bookingDetails = bookingData.booking
       if (!bookingDetails) {
         throw new Error('Booking not found')
       }
