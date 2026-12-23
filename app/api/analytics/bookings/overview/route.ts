@@ -5,160 +5,166 @@ export const dynamic = 'force-dynamic';
  * Provides comprehensive booking metrics and statistics
  */
 
-import { NextRequest, NextResponse } from 'next/server'
-import { getSupabaseAdmin } from '@/lib/supabase'
+import { NextRequest } from 'next/server'
+import { requireStaffFromRequest, staffError, staffJson } from '@/lib/security/require-staff-from-request'
+import { isSafeDateParam, isUuid } from '@/lib/security/booking-response'
+
+type BookingRow = {
+  id: string
+  resource_id: string | null
+  status: string | null
+  start_time: string
+  end_time: string
+  price: number | null
+  metadata: Record<string, unknown> | null
+}
+
+function durationMinutes(start: string, end: string) {
+  return (new Date(end).getTime() - new Date(start).getTime()) / (1000 * 60)
+}
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url)
-    const orgId = searchParams.get('org_id')
     const startDate = searchParams.get('start_date')
     const endDate = searchParams.get('end_date')
     const resourceId = searchParams.get('resource_id')
 
-    if (!orgId) {
-      return NextResponse.json(
-        { error: 'Missing org_id parameter' },
-        { status: 400 }
-      )
+    const staff = await requireStaffFromRequest(request)
+    if (!staff.ok) return staff.response
+
+    if (startDate && !isSafeDateParam(startDate)) {
+      return staffError('Invalid start_date', 400)
+    }
+    if (endDate && !isSafeDateParam(endDate)) {
+      return staffError('Invalid end_date', 400)
+    }
+    if (resourceId && !isUuid(resourceId)) {
+      return staffError('Invalid resource_id', 400)
     }
 
-    const supabaseAdmin = getSupabaseAdmin()
+    let bookingsQuery = staff.access.db
+      .from('bookings')
+      .select('id, resource_id, status, start_time, end_time, price, metadata')
+      .eq('org_id', staff.access.orgId)
 
-    // Build date filter
-    let dateFilter = ''
-    if (startDate && endDate) {
-      dateFilter = `AND b.start_time >= '${startDate}' AND b.start_time <= '${endDate}'`
+    if (startDate) bookingsQuery = bookingsQuery.gte('start_time', startDate)
+    if (endDate) bookingsQuery = bookingsQuery.lte('start_time', endDate)
+    if (resourceId) bookingsQuery = bookingsQuery.eq('resource_id', resourceId)
+
+    const { data: bookings, error: bookingsError } = await bookingsQuery
+    if (bookingsError) {
+      console.error('Error fetching booking analytics:', bookingsError)
+      return staffError('Failed to fetch booking analytics', 500)
     }
 
-    // Build resource filter
-    let resourceFilter = ''
-    if (resourceId) {
-      resourceFilter = `AND b.resource_id = '${resourceId}'`
+    const rows = (bookings || []) as BookingRow[]
+    const now = Date.now()
+    const durations = rows.map((row) => durationMinutes(row.start_time, row.end_time)).filter((value) => Number.isFinite(value))
+
+    const overview = {
+      total_bookings: rows.length,
+      confirmed_bookings: rows.filter((row) => row.status === 'confirmed').length,
+      cancelled_bookings: rows.filter((row) => row.status === 'cancelled').length,
+      completed_bookings: rows.filter((row) => row.status === 'completed').length,
+      upcoming_bookings: rows.filter((row) => new Date(row.start_time).getTime() > now).length,
+      past_bookings: rows.filter((row) => new Date(row.start_time).getTime() < now && row.status === 'confirmed').length,
+      avg_duration_minutes: durations.length ? durations.reduce((sum, value) => sum + value, 0) / durations.length : 0,
+      total_revenue: rows.reduce((sum, row) => sum + (row.price || 0), 0),
     }
 
-    // Get booking overview statistics
-    const overviewQuery = `
-      WITH booking_stats AS (
-        SELECT 
-          COUNT(*) as total_bookings,
-          COUNT(CASE WHEN b.status = 'confirmed' THEN 1 END) as confirmed_bookings,
-          COUNT(CASE WHEN b.status = 'cancelled' THEN 1 END) as cancelled_bookings,
-          COUNT(CASE WHEN b.status = 'completed' THEN 1 END) as completed_bookings,
-          COUNT(CASE WHEN b.start_time > NOW() THEN 1 END) as upcoming_bookings,
-          COUNT(CASE WHEN b.start_time < NOW() AND b.status = 'confirmed' THEN 1 END) as past_bookings,
-          AVG(EXTRACT(EPOCH FROM (b.end_time - b.start_time))/60) as avg_duration_minutes,
-          SUM(b.price) as total_revenue
-        FROM bookings b
-        WHERE b.org_id = '${orgId}'
-        ${dateFilter}
-        ${resourceFilter}
-      ),
-      resource_stats AS (
-        SELECT 
-          r.id,
-          r.title,
-          r.metadata->>'booking_type' as booking_type,
-          COUNT(b.id) as booking_count,
-          COUNT(CASE WHEN b.status = 'confirmed' THEN 1 END) as confirmed_count,
-          COUNT(CASE WHEN b.status = 'cancelled' THEN 1 END) as cancelled_count,
-          AVG(EXTRACT(EPOCH FROM (b.end_time - b.start_time))/60) as avg_duration,
-          SUM(b.price) as total_revenue
-        FROM resources r
-        LEFT JOIN bookings b ON r.id = b.resource_id 
-          AND b.org_id = '${orgId}'
-          ${dateFilter.replace('b.start_time', 'b.start_time')}
-        WHERE r.org_id = '${orgId}' AND r.is_active = true
-        GROUP BY r.id, r.title, r.metadata->>'booking_type'
-      ),
-      host_stats AS (
-        SELECT 
-          b.metadata->>'host' as host_email,
-          COUNT(*) as booking_count,
-          COUNT(CASE WHEN b.status = 'confirmed' THEN 1 END) as confirmed_count,
-          COUNT(CASE WHEN b.status = 'cancelled' THEN 1 END) as cancelled_count,
-          AVG(EXTRACT(EPOCH FROM (b.end_time - b.start_time))/60) as avg_duration
-        FROM bookings b
-        WHERE b.org_id = '${orgId}'
-        ${dateFilter}
-        ${resourceFilter}
-        AND b.metadata->>'host' IS NOT NULL
-        GROUP BY b.metadata->>'host'
-        ORDER BY booking_count DESC
-      ),
-      daily_stats AS (
-        SELECT 
-          DATE(b.start_time) as booking_date,
-          COUNT(*) as daily_bookings,
-          COUNT(CASE WHEN b.status = 'confirmed' THEN 1 END) as daily_confirmed,
-          COUNT(CASE WHEN b.status = 'cancelled' THEN 1 END) as daily_cancelled
-        FROM bookings b
-        WHERE b.org_id = '${orgId}'
-        ${dateFilter}
-        ${resourceFilter}
-        GROUP BY DATE(b.start_time)
-        ORDER BY booking_date DESC
-        LIMIT 30
-      )
-      SELECT 
-        (SELECT row_to_json(booking_stats) FROM booking_stats) as overview,
-        (SELECT json_agg(row_to_json(resource_stats)) FROM resource_stats) as resources,
-        (SELECT json_agg(row_to_json(host_stats)) FROM host_stats) as hosts,
-        (SELECT json_agg(row_to_json(daily_stats)) FROM daily_stats) as daily_trends
-    `
+    const { data: resources, error: resourcesError } = await staff.access.db
+      .from('resources')
+      .select('id, title, metadata')
+      .eq('org_id', staff.access.orgId)
+      .eq('is_active', true)
 
-    const { data, error } = await supabaseAdmin.rpc('exec_sql', { 
-      sql: overviewQuery 
+    if (resourcesError) {
+      console.error('Error fetching booking analytics resources:', resourcesError)
+      return staffError('Failed to fetch booking analytics', 500)
+    }
+
+    const resourceStats = (resources || []).map((resource) => {
+      const resourceBookings = rows.filter((row) => row.resource_id === resource.id)
+      const resourceDurations = resourceBookings
+        .map((row) => durationMinutes(row.start_time, row.end_time))
+        .filter((value) => Number.isFinite(value))
+      const metadata = resource.metadata && typeof resource.metadata === 'object'
+        ? resource.metadata as Record<string, unknown>
+        : {}
+      return {
+        id: resource.id,
+        title: resource.title,
+        booking_type: metadata.booking_type ?? null,
+        booking_count: resourceBookings.length,
+        confirmed_count: resourceBookings.filter((row) => row.status === 'confirmed').length,
+        cancelled_count: resourceBookings.filter((row) => row.status === 'cancelled').length,
+        avg_duration: resourceDurations.length
+          ? resourceDurations.reduce((sum, value) => sum + value, 0) / resourceDurations.length
+          : 0,
+        total_revenue: resourceBookings.reduce((sum, row) => sum + (row.price || 0), 0),
+      }
     })
 
-    if (error) {
-      console.error('Error fetching booking analytics:', error)
-      return NextResponse.json(
-        { error: 'Failed to fetch booking analytics' },
-        { status: 500 }
-      )
-    }
+    const hostMap = new Map<string, BookingRow[]>()
+    rows.forEach((row) => {
+      const host = row.metadata && typeof row.metadata.host === 'string' ? row.metadata.host : null
+      if (!host) return
+      const list = hostMap.get(host) || []
+      list.push(row)
+      hostMap.set(host, list)
+    })
 
-    // Parse the results
-    const result = data?.[0] || {}
-    const analytics = {
-      overview: result.overview || {},
-      resources: result.resources || [],
-      hosts: result.hosts || [],
-      daily_trends: result.daily_trends || [],
+    const hosts = Array.from(hostMap.entries())
+      .map(([host_email, hostBookings]) => {
+        const hostDurations = hostBookings
+          .map((row) => durationMinutes(row.start_time, row.end_time))
+          .filter((value) => Number.isFinite(value))
+        return {
+          host_email,
+          booking_count: hostBookings.length,
+          confirmed_count: hostBookings.filter((row) => row.status === 'confirmed').length,
+          cancelled_count: hostBookings.filter((row) => row.status === 'cancelled').length,
+          avg_duration: hostDurations.length
+            ? hostDurations.reduce((sum, value) => sum + value, 0) / hostDurations.length
+            : 0,
+        }
+      })
+      .sort((a, b) => b.booking_count - a.booking_count)
+
+    const dailyMap = new Map<string, BookingRow[]>()
+    rows.forEach((row) => {
+      const date = new Date(row.start_time).toISOString().split('T')[0]
+      const list = dailyMap.get(date) || []
+      list.push(row)
+      dailyMap.set(date, list)
+    })
+
+    const daily_trends = Array.from(dailyMap.entries())
+      .map(([booking_date, dayBookings]) => ({
+        booking_date,
+        daily_bookings: dayBookings.length,
+        daily_confirmed: dayBookings.filter((row) => row.status === 'confirmed').length,
+        daily_cancelled: dayBookings.filter((row) => row.status === 'cancelled').length,
+      }))
+      .sort((a, b) => b.booking_date.localeCompare(a.booking_date))
+      .slice(0, 30)
+
+    return staffJson({
+      overview,
+      resources: resourceStats,
+      hosts,
+      daily_trends,
       generated_at: new Date().toISOString(),
       filters: {
-        org_id: orgId,
+        org_id: staff.access.orgId,
         start_date: startDate,
         end_date: endDate,
-        resource_id: resourceId
-      }
-    }
-
-    return NextResponse.json(analytics)
-
-  } catch (error: any) {
+        resource_id: resourceId,
+      },
+    })
+  } catch (error: unknown) {
     console.error('Error in booking analytics API:', error)
-    return NextResponse.json(
-      { error: 'Internal server error' },
-      { status: 500 }
-    )
+    return staffError('Internal server error', 500)
   }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

@@ -65,8 +65,18 @@ export default function BookingAnalyticsPage() {
       setLoading(true)
       setError(null)
 
+      const orgResponse = await fetch(`/api/organizations/by-slug/${params.slug}`)
+      if (!orgResponse.ok) {
+        throw new Error('Failed to resolve organization')
+      }
+      const orgPayload = await orgResponse.json()
+      const orgId = orgPayload.organization?.id
+      if (!orgId) {
+        throw new Error('Failed to resolve organization')
+      }
+
       const response = await fetch(
-        `/api/analytics/bookings/overview?org_id=${params.slug}&start_date=${dateRange.start}&end_date=${dateRange.end}`
+        `/api/analytics/bookings/overview?org_id=${orgId}&start_date=${dateRange.start}&end_date=${dateRange.end}`
       )
 
       if (!response.ok) {

@@ -2,6 +2,13 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { auth } from '@clerk/nextjs/server'
 import { conflictDetectionService } from '@/lib/conflict-detection'
+import { requireOrganizationStaff } from '@/lib/security/require-organization-staff'
+import {
+  isUuid,
+  publicBookingCreatePayload,
+  stripBookingSecrets,
+  PRIVATE_NO_STORE,
+} from '@/lib/security/booking-response'
 
 export const dynamic = 'force-dynamic';
 
@@ -11,17 +18,18 @@ export async function GET(
 ) {
   try {
     const { orgId } = await params
+    const access = await requireOrganizationStaff(orgId)
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status, headers: PRIVATE_NO_STORE })
+    }
+
     const { searchParams } = new URL(request.url)
     const status = searchParams.get('status')
     const resourceId = searchParams.get('resource_id')
     const startDate = searchParams.get('start_date')
     const endDate = searchParams.get('end_date')
 
-    console.log('🔍 Bookings API: Starting GET request')
-    console.log('🔍 Bookings API: orgId =', orgId)
-    console.log('🔍 Bookings API: Query params:', { status, resourceId, startDate, endDate })
-
-    const supabase = createClient()
+    const supabase = access.db
 
     let query = supabase
       .from('bookings')
@@ -35,7 +43,7 @@ export async function GET(
           location
         )
       `)
-      .eq('org_id', orgId)
+      .eq('org_id', access.orgId)
       .order('start_time', { ascending: false })
 
     if (status) {
@@ -65,34 +73,22 @@ export async function GET(
 
     if (error) {
       console.error('❌ Bookings API: Error fetching bookings:', error)
-      console.error('❌ Bookings API: Error details:', {
-        code: error.code,
-        message: error.message,
-        details: error.details,
-        hint: error.hint
-      })
       return NextResponse.json(
-        { 
-          error: 'Failed to fetch bookings',
-          details: error.message 
-        },
-        { status: 500 }
+        { error: 'Failed to fetch bookings' },
+        { status: 500, headers: PRIVATE_NO_STORE }
       )
     }
 
-    console.log('✅ Bookings API: Successfully fetched', bookings?.length || 0, 'bookings')
-    return NextResponse.json({ 
-      bookings: bookings || [],
-      count: bookings?.length || 0
-    })
+    const safeBookings = (bookings || []).map((booking) => stripBookingSecrets(booking as Record<string, unknown>))
+    return NextResponse.json({
+      bookings: safeBookings,
+      count: safeBookings.length
+    }, { headers: PRIVATE_NO_STORE })
   } catch (error) {
     console.error('❌ Bookings API: Unexpected error:', error)
     return NextResponse.json(
-      { 
-        error: 'Internal server error',
-        details: error instanceof Error ? error.message : 'Unknown error'
-      },
-      { status: 500 }
+      { error: 'Internal server error' },
+      { status: 500, headers: PRIVATE_NO_STORE }
     )
   }
 }
@@ -103,15 +99,14 @@ export async function POST(
 ) {
   try {
     const { orgId } = await params
+    if (!isUuid(orgId)) {
+      return NextResponse.json({ error: 'A valid organization ID is required' }, { status: 400 })
+    }
+
     const body = await request.json()
-    
-    console.log('🔍 Bookings API: Starting POST request')
-    console.log('🔍 Bookings API: orgId =', orgId)
-    console.log('🔍 Bookings API: Request body:', body)
     
     // Get user info from Clerk (optional for public bookings)
     const { userId } = await auth()
-    console.log('🔍 Bookings API: User ID from auth:', userId)
     
     // If user is authenticated, get their email from Clerk
     let clerkUserEmail = null;
@@ -120,7 +115,6 @@ export async function POST(
         const { currentUser } = await import('@clerk/nextjs/server');
         const user = await currentUser();
         clerkUserEmail = user?.emailAddresses?.[0]?.emailAddress;
-        console.log('🔍 Bookings API: Clerk user email:', clerkUserEmail);
       } catch (error) {
         console.error('❌ Bookings API: Error getting Clerk user email:', error);
       }
@@ -142,29 +136,27 @@ export async function POST(
 
     // Validate required fields
     if (!resource_id || !title || !start_time || !end_time) {
-      console.error('❌ Bookings API: Missing required fields:', { resource_id, title, start_time, end_time })
       return NextResponse.json(
         { error: 'Missing required fields' },
         { status: 400 }
       )
     }
 
-    console.log('✅ Bookings API: Required fields validation passed')
+    if (!isUuid(resource_id)) {
+      return NextResponse.json({ error: 'A valid resource ID is required' }, { status: 400 })
+    }
 
-    // Get resource details to calculate price
+    // Get resource details to calculate price, bound to this organization
     const supabase = createClient()
-    console.log('🔍 Bookings API: Fetching resource details for resource_id:', resource_id)
 
     const { data: resource, error: resourceError } = await supabase
       .from('resources')
-      .select('price, currency, title')
+      .select('price, currency, title, org_id')
       .eq('id', resource_id)
-      .single()
-
-    console.log('🔍 Bookings API: Resource query result:', { resource, resourceError })
+      .eq('org_id', orgId)
+      .maybeSingle()
 
     if (resourceError || !resource) {
-      console.error('❌ Bookings API: Resource not found:', { resource_id, resourceError })
       return NextResponse.json(
         { error: 'Resource not found' },
         { status: 404 }
@@ -246,15 +238,19 @@ export async function POST(
       notes,
       created_by_clerk_id: userId || 'guest',
       updated_by_clerk_id: userId || 'guest',
-      metadata: {
-        ...metadata,
-        resource_title: resource.title,
-        created_via: 'digital_lab_booking'
-      }
+      metadata: (() => {
+        const safeMetadata = metadata && typeof metadata === 'object' && !Array.isArray(metadata)
+          ? { ...metadata }
+          : {}
+        delete safeMetadata.reschedule_token
+        return {
+          ...safeMetadata,
+          resource_title: resource.title,
+          created_via: 'digital_lab_booking'
+        }
+      })()
     }
     
-    console.log('🔍 Bookings API: Booking data to insert:', bookingData)
-
     const { data: booking, error: bookingError } = await supabase
       .from('bookings')
       .insert(bookingData)
@@ -305,7 +301,7 @@ export async function POST(
       const resend = new Resend(process.env.RESEND_API_KEY)
 
       // Send confirmation email to user
-      console.log('🔍 Bookings API: Sending confirmation email to:', booking.user_email)
+      console.log('🔍 Bookings API: Sending confirmation email')
       const userEmailData = {
         from: 'noreply@bakehouse-news.com',
         to: booking.user_email,
@@ -341,23 +337,14 @@ export async function POST(
       // Don't fail the request if notifications fail
     }
 
-    console.log('✅ Bookings API: POST request completed successfully')
     return NextResponse.json({ 
-      booking,
+      booking: publicBookingCreatePayload(booking as Record<string, unknown>),
       message: 'Booking created successfully'
     }, { status: 201 })
   } catch (error) {
     console.error('❌ Bookings API: Unexpected error in POST request:', error)
-    console.error('❌ Bookings API: Error details:', {
-      message: error instanceof Error ? error.message : 'Unknown error',
-      stack: error instanceof Error ? error.stack : undefined,
-      name: error instanceof Error ? error.name : 'Unknown'
-    })
     return NextResponse.json(
-      { 
-        error: 'Internal server error',
-        details: error instanceof Error ? error.message : 'Unknown error'
-      },
+      { error: 'Internal server error' },
       { status: 500 }
     )
   }

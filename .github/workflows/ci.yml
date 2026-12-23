@@ -35,7 +35,7 @@ jobs:
 
       - name: Run tests
         # Keep CI green on inherited suite failures; exercise ops modules and the live Edge Zones withdrawal.
-        run: npx jest --runInBand __tests__/lib/ops-schedule.test.ts __tests__/lib/ops-access.test.ts __tests__/lib/public-routes.test.ts __tests__/lib/ops-client-report.test.ts __tests__/lib/ops-report-access-route.test.ts __tests__/lib/edgezones-withdrawal.test.ts __tests__/lib/edgezones-exhibition.test.ts __tests__/lib/service-role-api-authorization.test.ts
+        run: npx jest --runInBand __tests__/lib/ops-schedule.test.ts __tests__/lib/ops-access.test.ts __tests__/lib/public-routes.test.ts __tests__/lib/ops-client-report.test.ts __tests__/lib/ops-report-access-route.test.ts __tests__/lib/edgezones-withdrawal.test.ts __tests__/lib/edgezones-exhibition.test.ts __tests__/lib/service-role-api-authorization.test.ts __tests__/lib/p0a-org-bookings-admin-analytics.test.ts
 
       - name: Memory Agent golden eval (optional)
         run: |

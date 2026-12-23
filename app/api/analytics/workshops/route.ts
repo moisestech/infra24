@@ -1,32 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { auth } from '@clerk/nextjs/server'
-import { createClient } from '@/lib/supabase'
-import { subDays, subWeeks, subMonths, format } from 'date-fns'
+import { requireStaffFromRequest } from '@/lib/security/require-staff-from-request'
+import { subDays, subMonths, format } from 'date-fns'
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
-    const { userId } = await auth()
-    if (!userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
+    const staff = await requireStaffFromRequest(request)
+    if (!staff.ok) return staff.response
 
     const { searchParams } = new URL(request.url)
     const timeRange = searchParams.get('timeRange') || '30d'
     const workshopId = searchParams.get('workshopId')
-    const organizationId = searchParams.get('organizationId') || 'caf2bc8b-8547-4c55-ac9f-5692e93bd831'
-
-    const supabase = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!,
-      {
-        auth: {
-          autoRefreshToken: false,
-          persistSession: false
-        }
-      }
-    )
+    const organizationId = staff.access.orgId
+    const supabase = staff.access.db
 
     // Calculate date range
     let startDate: Date

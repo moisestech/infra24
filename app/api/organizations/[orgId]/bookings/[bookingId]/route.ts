@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSupabaseAdmin } from '@/lib/supabase';
+import { requireOrganizationStaff } from '@/lib/security/require-organization-staff';
+import { isUuid, stripBookingSecrets, PRIVATE_NO_STORE } from '@/lib/security/booking-response';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,12 +10,21 @@ export async function PATCH(
 ) {
   try {
     const { orgId, bookingId } = await params;
+    const access = await requireOrganizationStaff(orgId);
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status, headers: PRIVATE_NO_STORE });
+    }
+    if (!isUuid(bookingId)) {
+      return NextResponse.json({ error: 'A valid booking ID is required' }, { status: 400, headers: PRIVATE_NO_STORE });
+    }
+
     const body = await request.json();
-    const { status, notes, updated_by } = body;
+    const { status, notes } = body;
+    if (typeof status !== 'string' || !status || status.length > 40) {
+      return NextResponse.json({ error: 'Invalid booking status' }, { status: 400, headers: PRIVATE_NO_STORE });
+    }
 
-    console.log('🔍 Booking Update API: Updating booking', bookingId, 'with status:', status);
-
-    const supabase = getSupabaseAdmin();
+    const supabase = access.db;
 
     // Update the booking
     const { data: booking, error: updateError } = await supabase
@@ -23,10 +33,10 @@ export async function PATCH(
         status,
         notes: notes || null,
         updated_at: new Date().toISOString(),
-        updated_by_clerk_id: updated_by || 'admin'
+        updated_by_clerk_id: access.userId
       })
       .eq('id', bookingId)
-      .eq('org_id', orgId)
+      .eq('org_id', access.orgId)
       .select(`
         *,
         resources (
@@ -44,11 +54,11 @@ export async function PATCH(
       `)
       .single();
 
-    if (updateError) {
+    if (updateError || !booking) {
       console.error('❌ Booking Update API: Error updating booking:', updateError);
       return NextResponse.json(
-        { error: 'Failed to update booking', details: updateError.message },
-        { status: 500 }
+        { error: updateError ? 'Failed to update booking' : 'Booking not found' },
+        { status: updateError ? 500 : 404, headers: PRIVATE_NO_STORE }
       );
     }
 
@@ -98,14 +108,14 @@ export async function PATCH(
 
     return NextResponse.json({ 
       success: true,
-      booking 
-    });
+      booking: stripBookingSecrets(booking as Record<string, unknown>)
+    }, { headers: PRIVATE_NO_STORE });
 
   } catch (error) {
     console.error('❌ Booking Update API: Error in PATCH request:', error);
     return NextResponse.json(
       { error: 'Internal server error' },
-      { status: 500 }
+      { status: 500, headers: PRIVATE_NO_STORE }
     );
   }
 }

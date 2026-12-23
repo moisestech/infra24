@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
-import { createClient } from '@supabase/supabase-js'
+import { getSupabaseAdmin } from '@/lib/supabase'
+import { requireOrganizationStaff } from '@/lib/security/require-organization-staff'
+import { isUuid, PRIVATE_NO_STORE } from '@/lib/security/booking-response'
 
 export const dynamic = 'force-dynamic';
 
@@ -9,15 +11,16 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    // Make analytics publicly accessible for now
-    // const { userId } = await auth()
-    // 
-    // if (!userId) {
-    //   return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    // }
+    const { userId } = await auth()
+    if (!userId) {
+      return NextResponse.json({ error: 'Sign in required' }, { status: 401, headers: PRIVATE_NO_STORE })
+    }
 
-    const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
+    const supabase = getSupabaseAdmin()
     const surveyId = (await params).id
+    if (!isUuid(surveyId)) {
+      return NextResponse.json({ error: 'A valid survey ID is required' }, { status: 400, headers: PRIVATE_NO_STORE })
+    }
     const { searchParams } = new URL(request.url)
     const dateRange = searchParams.get('dateRange') || '30d'
 
@@ -40,6 +43,21 @@ export async function GET(
         break
     }
 
+    const { data: surveyScope, error: surveyScopeError } = await supabase
+      .from('submission_forms')
+      .select('id, organization_id')
+      .eq('id', surveyId)
+      .maybeSingle()
+
+    if (surveyScopeError || !surveyScope) {
+      return NextResponse.json({ error: 'Survey not found' }, { status: 404, headers: PRIVATE_NO_STORE })
+    }
+
+    const access = await requireOrganizationStaff(surveyScope.organization_id)
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status, headers: PRIVATE_NO_STORE })
+    }
+
     // Get survey details
     const { data: survey, error: surveyError } = await supabase
       .from('submission_forms')
@@ -52,23 +70,12 @@ export async function GET(
         organizations!inner(name, slug)
       `)
       .eq('id', surveyId)
+      .eq('organization_id', access.orgId)
       .single()
 
     if (surveyError || !survey) {
-      return NextResponse.json({ error: 'Survey not found' }, { status: 404 })
+      return NextResponse.json({ error: 'Survey not found' }, { status: 404, headers: PRIVATE_NO_STORE })
     }
-
-    // Skip permission check for now to make analytics publicly accessible
-    // const { data: membership, error: membershipError } = await supabase
-    //   .from('org_memberships')
-    //   .select('role')
-    //   .eq('organization_id', survey.organization_id)
-    //   .eq('clerk_user_id', userId)
-    //   .single()
-
-    // if (membershipError || !membership || !['org_admin', 'super_admin', 'moderator'].includes(membership.role)) {
-    //   return NextResponse.json({ error: 'Insufficient permissions' }, { status: 403 })
-    // }
 
     // Get all submissions for this survey
     const { data: submissions, error: submissionsError } = await supabase

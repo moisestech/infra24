@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -65,15 +66,19 @@ export function UserRoleManagement() {
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [newUserRole, setNewUserRole] = useState<string>('public');
   const [newUserActive, setNewUserActive] = useState<boolean>(true);
+  const searchParams = useSearchParams();
+  const organizationId = searchParams.get('organization_id') || searchParams.get('org_id') || '';
 
   useEffect(() => {
     fetchUsers();
     fetchUserStats();
-  }, []);
+  }, [organizationId]);
+
+  const orgQuery = organizationId ? `?organization_id=${encodeURIComponent(organizationId)}` : '';
 
   const fetchUsers = async () => {
     try {
-      const response = await fetch('/api/admin/users');
+      const response = await fetch(`/api/admin/users${orgQuery}`);
       if (response.ok) {
         const data = await response.json();
         setUsers(data.users || []);
@@ -87,7 +92,7 @@ export function UserRoleManagement() {
 
   const fetchUserStats = async () => {
     try {
-      const response = await fetch('/api/admin/users/stats');
+      const response = await fetch(`/api/admin/users/stats${orgQuery}`);
       if (response.ok) {
         const data = await response.json();
         setStats(data.stats);
@@ -99,7 +104,7 @@ export function UserRoleManagement() {
 
   const handleRoleUpdate = async (userId: string, newRole: string) => {
     try {
-      const response = await fetch(`/api/admin/users/${userId}/role`, {
+      const response = await fetch(`/api/admin/users/${userId}/role${orgQuery}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ role: newRole })
@@ -116,7 +121,7 @@ export function UserRoleManagement() {
 
   const handleStatusUpdate = async (userId: string, isActive: boolean) => {
     try {
-      const response = await fetch(`/api/admin/users/${userId}/status`, {
+      const response = await fetch(`/api/admin/users/${userId}/status${orgQuery}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ is_active: isActive })

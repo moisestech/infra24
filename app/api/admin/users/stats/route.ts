@@ -1,36 +1,27 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { getSupabaseAdmin } from '@/lib/supabase';
+import { NextRequest } from 'next/server';
+import { requireStaffFromRequest, staffError, staffJson } from '@/lib/security/require-staff-from-request';
 
 export const dynamic = 'force-dynamic';
 
-const supabaseAdmin = getSupabaseAdmin();
-
 export async function GET(req: NextRequest) {
   try {
+    const staff = await requireStaffFromRequest(req);
+    if (!staff.ok) return staff.response;
+
     const { searchParams } = new URL(req.url);
-    const organizationId = searchParams.get('organization_id');
     const timeRange = searchParams.get('range') || '30d';
 
-    // Calculate date range
     const now = new Date();
     const daysBack = timeRange === '7d' ? 7 : timeRange === '30d' ? 30 : timeRange === '90d' ? 90 : 365;
     const startDate = new Date(now.getTime() - daysBack * 24 * 60 * 60 * 1000);
+    const supabaseAdmin = staff.access.db;
 
-    const supabaseAdmin = getSupabaseAdmin();
-    
-    // Get unique users with proper join
-    let query = supabaseAdmin
+    const { data: allParticipants } = await supabaseAdmin
       .from('booking_participants')
-      .select('user_id, role, created_at, bookings!inner(organization_id)');
-
-    if (organizationId) {
-      query = query.eq('bookings.organization_id', organizationId);
-    }
-
-    const { data: allParticipants } = await query
+      .select('user_id, role, created_at, bookings!inner(org_id)')
+      .eq('bookings.org_id', staff.access.orgId)
       .not('user_id', 'is', null);
 
-    // Count users by role
     const roleCounts = {
       public: 0,
       member: 0,
@@ -44,37 +35,28 @@ export async function GET(req: NextRequest) {
     const newUsersThisMonth = new Set();
 
     const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    const lastLoginThreshold = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000); // 30 days ago
+    const lastLoginThreshold = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
 
     allParticipants?.forEach(participant => {
       uniqueUsers.add(participant.user_id);
-      
-      // Count by role
+
       if (participant.role in roleCounts) {
         roleCounts[participant.role as keyof typeof roleCounts]++;
       }
 
-      // Check if user is active (has recent activity)
       if (new Date(participant.created_at) > lastLoginThreshold) {
         activeUsers.add(participant.user_id);
       }
 
-      // Check if user is new this month
       if (new Date(participant.created_at) > currentMonthStart) {
         newUsersThisMonth.add(participant.user_id);
       }
     });
 
-    // Get users from time range
-    let rangeQuery = supabaseAdmin
+    const { data: rangeParticipants } = await supabaseAdmin
       .from('booking_participants')
-      .select('user_id, created_at, bookings!inner(organization_id)');
-
-    if (organizationId) {
-      rangeQuery = rangeQuery.eq('bookings.organization_id', organizationId);
-    }
-
-    const { data: rangeParticipants } = await rangeQuery
+      .select('user_id, created_at, bookings!inner(org_id)')
+      .eq('bookings.org_id', staff.access.orgId)
       .gte('created_at', startDate.toISOString());
 
     const rangeUsers = new Set(rangeParticipants?.map(p => p.user_id) || []);
@@ -93,10 +75,9 @@ export async function GET(req: NextRequest) {
       growth_rate: uniqueUsers.size > 0 ? newUsersThisMonth.size / uniqueUsers.size : 0
     };
 
-    return NextResponse.json({ stats });
-
+    return staffJson({ stats });
   } catch (error) {
     console.error('Error fetching user stats:', error);
-    return NextResponse.json({ error: 'Failed to fetch user stats' }, { status: 500 });
+    return staffError('Failed to fetch user stats', 500);
   }
 }

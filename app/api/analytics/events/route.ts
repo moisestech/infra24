@@ -1,49 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { auth } from '@clerk/nextjs/server'
-import { createClient } from '@/lib/supabase'
+import { requireStaffFromRequest } from '@/lib/security/require-staff-from-request'
+import { getSupabaseAdmin } from '@/lib/supabase'
 
 export const dynamic = 'force-dynamic';
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  {
-    auth: {
-      autoRefreshToken: false,
-      persistSession: false
-    }
-  }
-)
+const supabase = getSupabaseAdmin()
 
 // GET - Fetch event analytics
 export async function GET(request: NextRequest) {
   try {
-    const { userId } = await auth()
-    if (!userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
+    const staff = await requireStaffFromRequest(request)
+    if (!staff.ok) return staff.response
 
     const { searchParams } = new URL(request.url)
-    const orgId = searchParams.get('orgId')
+    const orgId = staff.access.orgId
     const dateFrom = searchParams.get('dateFrom')
     const dateTo = searchParams.get('dateTo')
     const eventType = searchParams.get('eventType')
-
-    if (!orgId) {
-      return NextResponse.json({ error: 'Organization ID is required' }, { status: 400 })
-    }
-
-    // Build date filter
-    let dateFilter = ''
-    if (dateFrom && dateTo) {
-      dateFilter = `AND created_at >= '${dateFrom}' AND created_at <= '${dateTo}'`
-    }
-
-    // Build event type filter
-    let eventTypeFilter = ''
-    if (eventType) {
-      eventTypeFilter = `AND event_type = '${eventType}'`
-    }
 
     // Get event statistics
     const { data: eventStats, error: eventStatsError } = await supabase.rpc('get_event_analytics', {
