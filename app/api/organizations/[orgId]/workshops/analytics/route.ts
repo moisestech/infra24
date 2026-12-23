@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { requireOrganizationStaff } from '@/lib/security/require-organization-staff'
+import { PRIVATE_NO_STORE } from '@/lib/security/booking-response'
 
 export const dynamic = 'force-dynamic';
 
@@ -9,7 +10,11 @@ export async function GET(
 ) {
   try {
     const { orgId } = await params
-    const supabase = createClient()
+    const access = await requireOrganizationStaff(orgId)
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status, headers: PRIVATE_NO_STORE })
+    }
+    const supabase = access.db
 
     console.log('📊 Fetching workshop analytics for organization:', orgId)
 
@@ -32,7 +37,7 @@ export async function GET(
         created_at,
         updated_at
       `)
-      .eq('organization_id', orgId)
+      .eq('organization_id', access.orgId)
       .order('created_at', { ascending: false })
 
     if (workshopsError) {
@@ -40,11 +45,13 @@ export async function GET(
       return NextResponse.json({ error: 'Failed to fetch workshops' }, { status: 500 })
     }
 
+    const workshopRows = workshops || []
+
     // Get chapter counts for each workshop
     const { data: chapterCounts, error: chapterError } = await supabase
       .from('workshop_chapters')
       .select('workshop_id, estimated_time')
-      .in('workshop_id', workshops.map(w => w.id))
+      .in('workshop_id', workshopRows.map(w => w.id))
 
     if (chapterError) {
       console.error('Error fetching chapter counts:', chapterError)
@@ -54,14 +61,14 @@ export async function GET(
     const { data: progressData, error: progressError } = await supabase
       .from('user_workshop_progress')
       .select('workshop_id, user_id, completed_at')
-      .in('workshop_id', workshops.map(w => w.id))
+      .in('workshop_id', workshopRows.map(w => w.id))
 
     if (progressError) {
       console.error('Error fetching progress data:', progressError)
     }
 
     // Process the data
-    const workshopsWithAnalytics = workshops.map(workshop => {
+    const workshopsWithAnalytics = workshopRows.map(workshop => {
       const chapters = chapterCounts?.filter(c => c.workshop_id === workshop.id) || []
       const progress = progressData?.filter(p => p.workshop_id === workshop.id) || []
       
@@ -82,10 +89,10 @@ export async function GET(
 
     // Calculate summary statistics
     const summary = {
-      total_workshops: workshops.length,
-      published_workshops: workshops.filter(w => w.status === 'published').length,
-      draft_workshops: workshops.filter(w => w.status === 'draft').length,
-      learn_canvas_enabled: workshops.filter(w => w.has_learn_content).length,
+      total_workshops: workshopRows.length,
+      published_workshops: workshopRows.filter(w => w.status === 'published').length,
+      draft_workshops: workshopRows.filter(w => w.status === 'draft').length,
+      learn_canvas_enabled: workshopRows.filter(w => w.has_learn_content).length,
       total_chapters: chapterCounts?.length || 0,
       active_users: new Set(progressData?.map(p => p.user_id) || []).size
     }

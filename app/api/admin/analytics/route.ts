@@ -1,61 +1,89 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { getSupabaseAdmin } from '@/lib/supabase';
+import { NextRequest } from 'next/server';
+import { requireStaffFromRequest, staffError, staffJson } from '@/lib/security/require-staff-from-request';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   try {
-    const { searchParams } = new URL(req.url);
-    const organizationId = searchParams.get('organization_id');
-    const range = searchParams.get('range') || '30d';
+    const staff = await requireStaffFromRequest(req);
+    if (!staff.ok) return staff.response;
 
-    // Calculate date range
+    const { searchParams } = new URL(req.url);
+    const range = searchParams.get('range') || '30d';
+    const orgId = staff.access.orgId;
+    const supabaseAdmin = staff.access.db;
+
     const now = new Date();
     const daysBack = range === '7d' ? 7 : range === '30d' ? 30 : range === '90d' ? 90 : 365;
     const startDate = new Date(now.getTime() - daysBack * 24 * 60 * 60 * 1000);
 
-    const supabaseAdmin = getSupabaseAdmin();
-    
-    // Overview stats
-    let totalBookingsQuery = supabaseAdmin.from('bookings').select('*', { count: 'exact', head: true });
-    if (organizationId) {
-      totalBookingsQuery = totalBookingsQuery.eq('organization_id', organizationId);
-    }
-    const { count: totalBookings } = await totalBookingsQuery;
+    const { count: totalBookings } = await supabaseAdmin.from('bookings')
+      .select('*', { count: 'exact', head: true })
+      .eq('org_id', orgId);
 
-    let revenueQuery = supabaseAdmin.from('bookings').select('amount_total, payment_status').not('amount_total', 'is', null);
-    if (organizationId) {
-      revenueQuery = revenueQuery.eq('organization_id', organizationId);
-    }
-    const { data: revenueData } = await revenueQuery;
+    const { data: revenueData } = await supabaseAdmin.from('bookings')
+      .select('amount_total, payment_status')
+      .eq('org_id', orgId)
+      .not('amount_total', 'is', null);
 
     const totalRevenue = revenueData?.filter(b => b.payment_status === 'succeeded')
       .reduce((sum, booking) => sum + (booking.amount_total || 0), 0) || 0;
 
-    const { count: totalUsers } = await supabaseAdmin
-      .from('booking_participants')
-      .select('user_id', { count: 'exact', head: true })
-      .not('user_id', 'is', null);
+    const { data: orgBookingIds } = await supabaseAdmin.from('bookings')
+      .select('id')
+      .eq('org_id', orgId);
+    const bookingIds = (orgBookingIds || []).map((booking) => booking.id);
+
+    let totalUsers = 0;
+    let userBookings: Array<{ user_id: string | null }> = [];
+    let userGrowth: Array<{ created_at: string; user_id: string | null }> = [];
+    let roleData: Array<{ role: string | null; user_id: string | null }> = [];
+
+    if (bookingIds.length > 0) {
+      const usersCount = await supabaseAdmin
+        .from('booking_participants')
+        .select('user_id', { count: 'exact', head: true })
+        .in('booking_id', bookingIds)
+        .not('user_id', 'is', null);
+      totalUsers = usersCount.count || 0;
+
+      const bookingsByUser = await supabaseAdmin
+        .from('booking_participants')
+        .select('user_id')
+        .in('booking_id', bookingIds)
+        .not('user_id', 'is', null);
+      userBookings = bookingsByUser.data || [];
+
+      const growth = await supabaseAdmin
+        .from('booking_participants')
+        .select('created_at, user_id')
+        .in('booking_id', bookingIds)
+        .gte('created_at', startDate.toISOString())
+        .order('created_at', { ascending: true });
+      userGrowth = growth.data || [];
+
+      const roles = await supabaseAdmin
+        .from('booking_participants')
+        .select('role, user_id')
+        .in('booking_id', bookingIds)
+        .not('user_id', 'is', null);
+      roleData = roles.data || [];
+    }
 
     const averageBookingValue = totalBookings ? totalRevenue / totalBookings : 0;
 
-    // Success rates
-    const { count: confirmedBookings } = await supabaseAdmin.from("bookings")
+    const { count: confirmedBookings } = await supabaseAdmin.from('bookings')
       .select('*', { count: 'exact', head: true })
+      .eq('org_id', orgId)
       .eq('status', 'confirmed');
 
-    const { count: successfulPayments } = await supabaseAdmin.from("bookings")
+    const { count: successfulPayments } = await supabaseAdmin.from('bookings')
       .select('*', { count: 'exact', head: true })
+      .eq('org_id', orgId)
       .eq('payment_status', 'succeeded');
 
     const bookingSuccessRate = totalBookings ? (confirmedBookings || 0) / totalBookings : 0;
     const paymentSuccessRate = totalBookings ? (successfulPayments || 0) / totalBookings : 0;
-
-    // User retention (users with multiple bookings)
-    const { data: userBookings } = await supabaseAdmin
-      .from('booking_participants')
-      .select('user_id')
-      .not('user_id', 'is', null);
 
     const userBookingCounts = new Map();
     userBookings?.forEach(participant => {
@@ -66,13 +94,12 @@ export async function GET(req: NextRequest) {
     const retainedUsers = Array.from(userBookingCounts.values()).filter(count => count > 1).length;
     const userRetentionRate = totalUsers ? retainedUsers / totalUsers : 0;
 
-    // Trends over time
-    const { data: bookingsOverTime } = await supabaseAdmin.from("bookings")
+    const { data: bookingsOverTime } = await supabaseAdmin.from('bookings')
       .select('created_at, amount_total, payment_status')
+      .eq('org_id', orgId)
       .gte('created_at', startDate.toISOString())
       .order('created_at', { ascending: true });
 
-    // Group by date
     const dailyStats = new Map();
     bookingsOverTime?.forEach(booking => {
       const date = new Date(booking.created_at).toISOString().split('T')[0];
@@ -91,13 +118,6 @@ export async function GET(req: NextRequest) {
       bookings: stats.bookings,
       revenue: stats.revenue
     }));
-
-    // User growth
-    const { data: userGrowth } = await supabaseAdmin
-      .from('booking_participants')
-      .select('created_at, user_id')
-      .gte('created_at', startDate.toISOString())
-      .order('created_at', { ascending: true });
 
     const dailyUsers = new Map();
     const uniqueUsers = new Set();
@@ -120,19 +140,19 @@ export async function GET(req: NextRequest) {
       total_users: stats.total_users
     }));
 
-    // Top resources
-    const { data: resourceBookings } = await supabaseAdmin.from("bookings")
+    const { data: resourceBookings } = await supabaseAdmin.from('bookings')
       .select('resource_id, resource_type, amount_total, payment_status')
+      .eq('org_id', orgId)
       .gte('created_at', startDate.toISOString());
 
     const resourceStats = new Map();
     resourceBookings?.forEach(booking => {
       const key = `${booking.resource_type}-${booking.resource_id}`;
       if (!resourceStats.has(key)) {
-        resourceStats.set(key, { 
+        resourceStats.set(key, {
           resource_name: `${booking.resource_type} ${booking.resource_id}`,
-          booking_count: 0, 
-          revenue: 0 
+          booking_count: 0,
+          revenue: 0
         });
       }
       const stats = resourceStats.get(key);
@@ -146,21 +166,21 @@ export async function GET(req: NextRequest) {
       .sort((a, b) => b.booking_count - a.booking_count)
       .slice(0, 10);
 
-    // Top organizations
-    const { data: orgBookings } = await supabaseAdmin.from("bookings")
-      .select('organization_id, amount_total, payment_status')
+    const { data: orgBookings } = await supabaseAdmin.from('bookings')
+      .select('org_id, amount_total, payment_status')
+      .eq('org_id', orgId)
       .gte('created_at', startDate.toISOString());
 
     const orgStats = new Map();
     orgBookings?.forEach(booking => {
-      if (!orgStats.has(booking.organization_id)) {
-        orgStats.set(booking.organization_id, { 
-          organization_name: `Org ${booking.organization_id}`,
-          booking_count: 0, 
-          revenue: 0 
+      if (!orgStats.has(booking.org_id)) {
+        orgStats.set(booking.org_id, {
+          organization_name: `Org ${booking.org_id}`,
+          booking_count: 0,
+          revenue: 0
         });
       }
-      const stats = orgStats.get(booking.organization_id);
+      const stats = orgStats.get(booking.org_id);
       stats.booking_count += 1;
       if (booking.payment_status === 'succeeded') {
         stats.revenue += booking.amount_total || 0;
@@ -170,12 +190,6 @@ export async function GET(req: NextRequest) {
     const topOrganizations = Array.from(orgStats.values())
       .sort((a, b) => b.booking_count - a.booking_count)
       .slice(0, 10);
-
-    // User roles distribution
-    const { data: roleData } = await supabaseAdmin
-      .from('booking_participants')
-      .select('role, user_id')
-      .not('user_id', 'is', null);
 
     const roleCounts = new Map();
     roleData?.forEach(participant => {
@@ -190,18 +204,17 @@ export async function GET(req: NextRequest) {
       percentage: totalRoleUsers ? (count / totalRoleUsers) * 100 : 0
     }));
 
-    // Performance metrics
-    const { data: timeData } = await supabaseAdmin.from("bookings")
+    const { data: timeData } = await supabaseAdmin.from('bookings')
       .select('start_time, end_time, created_at')
+      .eq('org_id', orgId)
       .gte('created_at', startDate.toISOString());
 
     const averageBookingDuration = timeData && timeData.length > 0 ? timeData.reduce((sum, booking) => {
       const start = new Date(booking.start_time);
       const end = new Date(booking.end_time);
-      return sum + (end.getTime() - start.getTime()) / (1000 * 60); // minutes
+      return sum + (end.getTime() - start.getTime()) / (1000 * 60);
     }, 0) / timeData.length : 0;
 
-    // Peak hours
     const hourCounts = new Map();
     timeData?.forEach(booking => {
       const hour = new Date(booking.start_time).getHours();
@@ -245,10 +258,9 @@ export async function GET(req: NextRequest) {
       }
     };
 
-    return NextResponse.json({ analytics });
-
+    return staffJson({ analytics });
   } catch (error) {
     console.error('Error fetching analytics:', error);
-    return NextResponse.json({ error: 'Failed to fetch analytics' }, { status: 500 });
+    return staffError('Failed to fetch analytics', 500);
   }
 }

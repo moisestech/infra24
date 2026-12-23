@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -67,15 +68,18 @@ export function BookingDashboard() {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [paymentFilter, setPaymentFilter] = useState<string>('all');
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
+  const searchParams = useSearchParams();
+  const organizationId = searchParams.get('organization_id') || searchParams.get('org_id') || '';
+  const orgQuery = organizationId ? `?organization_id=${encodeURIComponent(organizationId)}` : '';
 
   useEffect(() => {
     fetchBookings();
     fetchStats();
-  }, []);
+  }, [organizationId]);
 
   const fetchBookings = async () => {
     try {
-      const response = await fetch('/api/admin/bookings');
+      const response = await fetch(`/api/admin/bookings${orgQuery}`);
       if (response.ok) {
         const data = await response.json();
         setBookings(data.bookings || []);
@@ -89,7 +93,7 @@ export function BookingDashboard() {
 
   const fetchStats = async () => {
     try {
-      const response = await fetch('/api/admin/bookings/stats');
+      const response = await fetch(`/api/admin/bookings/stats${orgQuery}`);
       if (response.ok) {
         const data = await response.json();
         setStats(data.stats);

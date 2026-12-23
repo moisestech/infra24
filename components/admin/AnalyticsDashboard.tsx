@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -77,10 +78,13 @@ export function AnalyticsDashboard() {
   const [loading, setLoading] = useState(true);
   const [timeRange, setTimeRange] = useState('30d');
   const [selectedMetric, setSelectedMetric] = useState('bookings');
+  const searchParams = useSearchParams();
+  const organizationId = searchParams.get('organization_id') || searchParams.get('org_id') || '';
 
   const fetchAnalytics = useCallback(async () => {
     try {
-      const response = await fetch(`/api/admin/analytics?range=${timeRange}`);
+      const orgQuery = organizationId ? `&organization_id=${encodeURIComponent(organizationId)}` : '';
+      const response = await fetch(`/api/admin/analytics?range=${timeRange}${orgQuery}`);
       if (response.ok) {
         const data = await response.json();
         setAnalytics(data.analytics);
@@ -90,7 +94,7 @@ export function AnalyticsDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [timeRange]);
+  }, [timeRange, organizationId]);
 
   useEffect(() => {
     fetchAnalytics();

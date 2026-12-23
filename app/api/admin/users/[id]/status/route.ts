@@ -1,5 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { getSupabaseAdmin } from '@/lib/supabase';
+import { NextRequest } from 'next/server';
+import { requireStaffFromRequest, staffError, staffJson } from '@/lib/security/require-staff-from-request';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,41 +8,58 @@ export async function PATCH(
   { params }: { params: { id: string } }
 ) {
   try {
+    const staff = await requireStaffFromRequest(req);
+    if (!staff.ok) return staff.response;
+
     const { id: userId } = params;
     const { is_active } = await req.json();
 
     if (!userId) {
-      return NextResponse.json({ error: 'User ID is required' }, { status: 400 });
+      return staffError('User ID is required', 400);
     }
 
     if (typeof is_active !== 'boolean') {
-      return NextResponse.json({ error: 'is_active must be a boolean value' }, { status: 400 });
+      return staffError('is_active must be a boolean value', 400);
     }
 
-    // Update user status in booking_participants table
-    // Note: In a real implementation, you might want to update a dedicated users table
-    const supabaseAdmin = getSupabaseAdmin();
-    const { data, error } = await supabaseAdmin
+    const { data: orgBookings, error: bookingError } = await staff.access.db
+      .from('bookings')
+      .select('id')
+      .eq('org_id', staff.access.orgId);
+
+    if (bookingError) {
+      return staffError('Failed to update user status', 500);
+    }
+
+    const bookingIds = (orgBookings || []).map((booking) => booking.id);
+    if (bookingIds.length === 0) {
+      return staffJson({
+        message: `User ${is_active ? 'activated' : 'deactivated'} successfully`,
+        updated_participants: []
+      });
+    }
+
+    const { data, error } = await staff.access.db
       .from('booking_participants')
-      .update({ 
+      .update({
         is_active: is_active,
         updated_at: new Date().toISOString()
       })
       .eq('user_id', userId)
+      .in('booking_id', bookingIds)
       .select();
 
     if (error) {
       console.error('Error updating user status:', error);
-      return NextResponse.json({ error: 'Failed to update user status' }, { status: 500 });
+      return staffError('Failed to update user status', 500);
     }
 
-    return NextResponse.json({ 
+    return staffJson({
       message: `User ${is_active ? 'activated' : 'deactivated'} successfully`,
       updated_participants: data
     });
-
   } catch (error) {
     console.error('Error in user status update API:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    return staffError('Internal server error', 500);
   }
 }
