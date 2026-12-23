@@ -1,21 +1,33 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
-// Server-side Supabase client (for API routes)
+function requireEnv(name: string) {
+  const value = process.env[name]
+  if (!value) throw new Error('Supabase client is unavailable')
+  return value
+}
+
+function lazyClient(urlName: string, keyName: string, options?: { persistSession?: boolean }): SupabaseClient {
+  let client: SupabaseClient | undefined
+  return new Proxy({} as SupabaseClient, {
+    get(_target, prop, receiver) {
+      if (!client) {
+        client = createClient(requireEnv(urlName), requireEnv(keyName), {
+          auth: { autoRefreshToken: false, persistSession: options?.persistSession ?? false },
+        })
+      }
+      const value = Reflect.get(client, prop, receiver)
+      return typeof value === 'function' ? value.bind(client) : value
+    },
+  })
+}
+
+// Server-side Supabase client (for API routes). Safe to call at import time.
 export function getSupabaseAdmin() {
   if (typeof window !== 'undefined') {
     throw new Error('supabaseAdmin can only be used on the server side');
   }
-  
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false
-      }
-    }
-  );
+
+  return lazyClient('NEXT_PUBLIC_SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', { persistSession: false });
 }
 
 // Export createClient for API routes that need it
@@ -23,24 +35,18 @@ export { createClient };
 
 // Client-side Supabase client (for components)
 export function createSupabaseClient(token?: string) {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      global: {
-        headers: {
-          Authorization: token ? `Bearer ${token}` : '',
-        },
+  return createClient(requireEnv('NEXT_PUBLIC_SUPABASE_URL'), requireEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY'), {
+    global: {
+      headers: {
+        Authorization: token ? `Bearer ${token}` : '',
       },
-    }
-  );
+    },
+  });
 }
 
-// Default client-side Supabase client (for components that don't need auth)
-export const supabaseClient = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
+// Default client-side Supabase client (for components that don't need auth).
+// The client is created on first use so importing this module does not require credentials.
+export const supabaseClient = lazyClient('NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY', { persistSession: true });
 
 // Hook for use in components
 export function useSupabase() {

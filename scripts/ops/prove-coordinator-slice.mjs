@@ -1,11 +1,11 @@
 import { execFileSync } from 'child_process'
 import { writeFileSync } from 'fs'
-import { closeOpsPool, countSubmissions } from '../../lib/ops/local-store.mjs'
+import { closeOpsPool } from '../../lib/ops/local-store.mjs'
 import { handleOperations } from '../../lib/ops/operations-handler.mjs'
 
 const PG = '/opt/homebrew/opt/postgresql@17/bin'
 const DATA = '/tmp/dcc-ops-pg17'
-process.env.OPS_DATABASE_URL = 'postgresql://postgres@127.0.0.1:55434/dcc_ops_schema_test'
+process.env.OPS_DATABASE_URL = 'postgresql://ops_runtime@127.0.0.1:55434/dcc_ops_schema_test'
 
 const org = '10000000-0000-4000-8000-000000000001'
 const other = '10000000-0000-4000-8000-000000000009'
@@ -26,6 +26,14 @@ function check(condition, message) {
 
 async function call(userId, method, body) {
   return handleOperations({ userId, orgKey: 'dminti', method, body })
+}
+
+function submissionCount(orgId, sourceKey) {
+  const text = psqlAdmin(
+    'dcc_ops_schema_test',
+    `SELECT count(*) FROM institutional_availability_submissions WHERE org_id = '${orgId}' AND source_key = '${sourceKey}'`
+  )
+  return Number(text.match(/\n\s*(\d+)\s*\n/)?.[1] || 0)
 }
 
 try {
@@ -54,19 +62,32 @@ execFileSync(
   ['-h', '127.0.0.1', '-p', '55434', '-U', 'postgres', '-d', 'dcc_ops_schema_test', '-v', 'ON_ERROR_STOP=1', '-f', new URL('../../supabase/staged/20261208120000_institutional_operations.sql', import.meta.url).pathname],
   { encoding: 'utf8' }
 )
+for (const file of [
+  '20261211130000_ops06b_coverage_and_identity.sql',
+  '20261211140000_ops06b_role_and_principal.sql',
+  '20261211150000_ops06d_tenant_rls.sql',
+  '20261212100000_ops06e_runtime_principal.sql',
+]) {
+  execFileSync(
+    `${PG}/psql`,
+    ['-h', '127.0.0.1', '-p', '55434', '-U', 'postgres', '-d', 'dcc_ops_schema_test', '-v', 'ON_ERROR_STOP=1', '-f', new URL(`../../supabase/staged/${file}`, import.meta.url).pathname],
+    { encoding: 'utf8' }
+  )
+}
 psqlAdmin(
   'dcc_ops_schema_test',
   `INSERT INTO organizations (id, slug) VALUES ('${org}', 'dminti'), ('${other}', 'other');
    INSERT INTO institutional_venues (id, org_id, name) VALUES ('${venue}', '${org}', 'Synthetic venue');
    INSERT INTO institutional_rooms (id, org_id, venue_id, name, required_staff) VALUES ('${room}', '${org}', '${venue}', 'Gallery', 2);
    INSERT INTO org_memberships (org_id, clerk_user_id, role, is_active) VALUES
-     ('${org}', 'coordinator-a', 'org_admin', true),
-     ('${org}', 'coordinator-b', 'org_admin', true),
+     ('${org}', 'coordinator-a', 'coordinator', true),
+     ('${org}', 'coordinator-b', 'coordinator', true),
      ('${org}', 'fellow-one', 'resident', true),
      ('${org}', 'fellow-two', 'resident', true),
      ('${org}', 'reviewer-one', 'viewer', true),
-     ('${org}', 'revoked-one', 'org_admin', false),
-     ('${other}', 'outsider', 'org_admin', true);`
+     ('${org}', 'legacy-admin', 'org_admin', true),
+     ('${org}', 'revoked-one', 'coordinator', false),
+     ('${other}', 'outsider', 'coordinator', true);`
 )
 
 
@@ -84,7 +105,7 @@ check(
   reloaded.body.availability.some((row) => row.sourceKey === 'synthetic-weekend'),
   'availability did not persist after reload'
 )
-check((await countSubmissions(org, 'synthetic-weekend')) === 1, 'availability count changed')
+check((await submissionCount(org, 'synthetic-weekend')) === 1, 'availability count changed')
 const editedAvailability = (await call('coordinator-b', 'POST', {
   action: 'availability',
   subjectId: 'fellow-one',
@@ -95,14 +116,14 @@ const editedAvailability = (await call('coordinator-b', 'POST', {
   state: 'tentative',
 }))
 check(editedAvailability.status === 200 && editedAvailability.body.updated === true, 'availability was not updated')
-check((await countSubmissions(org, 'synthetic-weekend')) === 1, 'availability update duplicated the source key')
+check((await submissionCount(org, 'synthetic-weekend')) === 1, 'availability update duplicated the source key')
 
 const hours = (await call('coordinator-a', 'POST', {
   action: 'operating-day',
   roomId: room,
   serviceDate: '2026-12-12',
-  opensAt: '16:00',
-  closesAt: '23:00',
+  opensAt: '11:00',
+  closesAt: '18:00',
 }))
 check(hours.status === 200, `operating hours failed ${hours.status}`)
 const before = (await call('coordinator-a', 'GET', null))
@@ -190,6 +211,8 @@ check((await call('revoked-one', 'POST', { action: 'propose', roomId: room, subj
 check((await call('outsider', 'GET', null)).status === 403, 'cross-tenant read was allowed')
 check((await handleOperations({ userId: 'coordinator-a', orgKey: 'other', method: 'POST', body: { action: 'closure', startsOn: '2026-12-24', endsOn: '2026-12-26' } })).status === 403, 'cross-tenant write was allowed')
 check((await call('reviewer-one', 'POST', { action: 'publish', assignmentId: proposed.body.id, revision: published.body.revision })).status === 403, 'reviewer published')
+check((await call('legacy-admin', 'GET', null)).status === 403, 'org_admin read the operations workspace')
+check((await call('legacy-admin', 'POST', { action: 'propose', roomId: room, subjectId: 'fellow-one', startsAt: '2026-12-13T16:00:00Z', endsAt: '2026-12-13T18:00:00Z' })).status === 403, 'org_admin wrote the schedule')
 
 const overlap = (await call('coordinator-b', 'POST', {
   action: 'propose',
@@ -208,8 +231,26 @@ const conflicted = (await call('coordinator-a', 'GET', null))
 const firstEnds = conflicted.body.assignments.find((item) => item.id === proposed.body.id).endsAt
 check(firstEnds === '2026-12-12T21:00:00Z', 'accepted overlap shortened the saved shift')
 check(
-  conflicted.body.conflicts.includes(proposed.body.id) && conflicted.body.conflicts.includes(overlap.body.id),
-  'overlap was not flagged'
+  !conflicted.body.conflicts.includes(proposed.body.id) && !conflicted.body.conflicts.includes(overlap.body.id),
+  'different fellows were treated as one personal conflict'
+)
+const personal = (await call('coordinator-a', 'POST', {
+  action: 'propose',
+  roomId: room,
+  subjectId: 'fellow-one',
+  startsAt: '2026-12-12T19:00:00Z',
+  endsAt: '2026-12-12T22:00:00Z',
+}))
+const personalAccepted = (await call('coordinator-b', 'POST', {
+  action: 'accept',
+  assignmentId: personal.body.id,
+  revision: personal.body.revision,
+}))
+check(personalAccepted.status === 200, 'personal overlap accept failed')
+const personalView = (await call('coordinator-a', 'GET', null))
+check(
+  personalView.body.conflicts.includes(proposed.body.id) && personalView.body.conflicts.includes(personal.body.id),
+  'same fellow overlap was not flagged'
 )
 const shorten = (await call('coordinator-a', 'POST', {
   action: 'edit',
@@ -244,7 +285,33 @@ check(replaced.status === 201 && replaced.body.state === 'proposed', 'replace fa
 const history = (await call('coordinator-b', 'GET', null))
 check(history.body.assignments.find((item) => item.id === overlap.body.id)?.state === 'replaced', 'replaced history missing')
 check(history.body.assignments.find((item) => item.id === proposed.body.id)?.endsAt === '2026-12-12T21:00:00Z', 'published hours changed')
-check(history.body.members.some((item) => item.clerkUserId === 'coordinator-a' && item.role === 'org_admin'), 'team membership missing')
+check(history.body.members.some((item) => item.clerkUserId === 'coordinator-a' && item.role === 'coordinator'), 'team membership missing')
+const registered = (await call('coordinator-a', 'POST', { action: 'register-fellow', label: 'fellow-c' }))
+check(registered.status === 201 && registered.body.identityState === 'pending' && !registered.body.clerkUserId, 'pending fellow was not kept separate')
+const backup = (await call('coordinator-b', 'POST', {
+  action: 'availability',
+  subjectId: 'fellow-c',
+  sourceKey: 'fellow-c-backup',
+  onDate: '2026-12-18',
+  state: 'confirmed',
+}))
+check(backup.status === 201, 'backup availability failed')
+const pendingShift = (await call('coordinator-a', 'POST', {
+  action: 'propose',
+  roomId: room,
+  subjectId: 'fellow-c',
+  startsAt: '2026-12-18T16:00:00Z',
+  endsAt: '2026-12-18T20:00:00Z',
+}))
+check(pendingShift.status === 201, 'pending fellow assignment failed')
+const invented = (await call('coordinator-a', 'POST', {
+  action: 'propose',
+  roomId: room,
+  subjectId: 'user_invented',
+  startsAt: '2026-12-18T16:00:00Z',
+  endsAt: '2026-12-18T18:00:00Z',
+}))
+check(invented.status === 400, 'an invented clerk id was accepted')
 const counted = (await call('coordinator-a', 'POST', { action: 'attendance', roomId: room, entries: 4 }))
 check(counted.status === 201, 'attendance failed')
 const corrected = (await call('coordinator-b', 'POST', {
@@ -312,7 +379,7 @@ const importFile = {
 }
 writeFileSync('/tmp/dcc-ops-import.json', JSON.stringify(importFile))
 const localFile = JSON.parse(execFileSync('cat', ['/tmp/dcc-ops-import.json'], { encoding: 'utf8' }))
-const beforeImport = (await countSubmissions(org, 'weekday-mon'))
+const beforeImport = (await submissionCount(org, 'weekday-mon'))
 const remote = (await call('coordinator-a', 'POST', {
   action: 'import-confirm',
   confirm: true,
@@ -322,7 +389,7 @@ const remote = (await call('coordinator-a', 'POST', {
 check(remote.status === 400, 'remote import was accepted')
 const preview = (await call('coordinator-a', 'POST', { action: 'import-preview', ...localFile }))
 check(preview.status === 200 && preview.body.written === 0, 'preview wrote rows')
-check((await countSubmissions(org, 'weekday-mon')) === beforeImport, 'preview changed the database')
+check((await submissionCount(org, 'weekday-mon')) === beforeImport, 'preview changed the database')
 check(preview.body.provenance === 'local-synthetic.json', 'provenance missing')
 check(preview.body.unresolved.includes('loose'), 'unresolved identity missing')
 check(preview.body.duplicate.includes('synthetic-weekend') && preview.body.duplicate.includes('weekday-mon'), 'duplicates missing')
@@ -332,7 +399,7 @@ const confirmed = (await call('coordinator-b', 'POST', { action: 'import-confirm
 check(confirmed.status === 200 && confirmed.body.written === 3, `import wrote ${confirmed.body?.written}`)
 const again = (await call('coordinator-a', 'POST', { action: 'import-confirm', confirm: true, ...localFile }))
 check(again.status === 200 && again.body.written === 0, 'second import duplicated rows')
-check((await countSubmissions(org, 'weekday-mon')) === 1, 'source key was duplicated')
+check((await submissionCount(org, 'weekday-mon')) === 1, 'source key was duplicated')
 const imported = (await call('coordinator-a', 'GET', null))
 const monday = imported.body.availability.find((item) => item.sourceKey === 'weekday-mon')
 const specific = imported.body.availability.find((item) => item.sourceKey === 'date-specific')
@@ -357,6 +424,69 @@ function expectRoleDenied(roleName) {
 }
 expectRoleDenied('anon')
 expectRoleDenied('authenticated')
+const principal = psqlAdmin(
+  'dcc_ops_schema_test',
+  `SELECT rolsuper::text || '|' || rolbypassrls::text || '|' || rolcanlogin::text FROM pg_roles WHERE rolname = 'ops_app'`
+)
+check(principal.includes('false|false|false'), `ops_app privileges ${principal}`)
+function expectOpsDenied(sql, label) {
+  let detail = ''
+  try {
+    execFileSync(
+      `${PG}/psql`,
+      ['-h', '127.0.0.1', '-p', '55434', '-U', 'postgres', '-d', 'dcc_ops_schema_test', '-v', 'ON_ERROR_STOP=1', '-c', `BEGIN; SET LOCAL ROLE ops_app; ${sql}; COMMIT;`],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
+    )
+  } catch (error) {
+    detail = `${error.stderr || ''}\n${error.message || ''}`
+  }
+  check(/permission denied|insufficient_privilege/i.test(detail), `${label} ${detail}`)
+}
+expectOpsDenied(`INSERT INTO organizations (id, slug) VALUES ('20000000-0000-4000-8000-000000000001', 'blocked')`, 'ops_app inserted an organization')
+const visible = psqlAdmin(
+  'dcc_ops_schema_test',
+  `BEGIN; SET LOCAL ROLE ops_app; SELECT count(*) FROM organizations; ROLLBACK;`
+)
+check(Number(visible.match(/\d+/)?.[0] || 0) >= 1, 'ops_app could not read organizations')
+
+const submittedHours = await call('fellow-one', 'POST', {
+  action: 'working-hours',
+  subjectId: 'fellow-one',
+  activity: 'opening',
+  startedAt: '2026-12-12T16:00:00Z',
+  endedAt: '2026-12-12T20:00:00Z',
+})
+check(submittedHours.status === 201, `fellow hours were not recorded ${submittedHours.status}`)
+const foreignHours = await call('fellow-one', 'POST', {
+  action: 'working-hours',
+  subjectId: 'fellow-two',
+  activity: 'shift',
+  startedAt: '2026-12-12T16:00:00Z',
+  endedAt: '2026-12-12T18:00:00Z',
+})
+check(foreignHours.status === 403, 'fellow recorded another person')
+const pendingHours = await call('fellow-one', 'POST', {
+  action: 'working-hours',
+  subjectId: 'fellow-one',
+  activity: 'break',
+  startedAt: '2026-12-12T20:00:00Z',
+  endedAt: '2026-12-12T21:00:00Z',
+})
+check(pendingHours.status === 201, 'pending hours were not recorded')
+const approvedHours = await call('coordinator-a', 'POST', {
+  action: 'approve-hours',
+  hoursId: submittedHours.body.id,
+})
+check(approvedHours.status === 200 && approvedHours.body.reviewState === 'approved', 'hours were not approved')
+const exportedHours = await call('coordinator-a', 'POST', {
+  action: 'export-hours',
+  startsOn: '2026-12-01',
+  endsOn: '2026-12-31',
+})
+check(exportedHours.status === 200 && exportedHours.body.source === 'approved-working-hours', 'hours export was not approved hours')
+check(exportedHours.body.report.length === 1 && exportedHours.body.report[0].hours === 4, `approved hours export ${JSON.stringify(exportedHours.body.report)}`)
+const reviewerExport = await call('reviewer-one', 'POST', { action: 'export-hours', startsOn: '2026-12-01', endsOn: '2026-12-31' })
+check(reviewerExport.status === 403, 'reviewer exported hours')
 
 console.log(JSON.stringify({
   availabilityPersisted: true,
@@ -370,7 +500,9 @@ console.log(JSON.stringify({
   importWritten: confirmed.body.written,
   secondImportWritten: again.body.written,
   requiredHours: configured.body.coverage.requiredHours,
-  conflicts: conflicted.body.conflicts.length,
+  differentPeopleConflicts: conflicted.body.conflicts.length,
+  personalConflicts: personalView.body.conflicts.length,
+  approvedHours: exportedHours.body.report[0].hours,
 }))
 
 }
