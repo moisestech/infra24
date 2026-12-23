@@ -33,11 +33,6 @@ export async function GET(
         booking_participants (
           user_id,
           status
-        ),
-        resources (
-          id,
-          title,
-          location
         )
       `)
       .eq('id', bookingId)
@@ -51,7 +46,17 @@ export async function GET(
       return NextResponse.json({ error: 'Booking not found' }, { status: 404, headers: PRIVATE })
     }
 
-    return NextResponse.json({ booking: publicBooking(booking) }, { headers: PRIVATE })
+    let resources = null
+    if (booking.resource_id) {
+      const { data: resource } = await supabaseAdmin
+        .from('resources')
+        .select('id, title, location')
+        .eq('id', booking.resource_id)
+        .maybeSingle()
+      resources = resource
+    }
+
+    return NextResponse.json({ booking: publicBooking({ ...booking, resources }) }, { headers: PRIVATE })
   } catch (error) {
     console.error('Error in booking GET API:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500, headers: PRIVATE })

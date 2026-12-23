@@ -124,13 +124,22 @@ describe('public booking confirmation read', () => {
       data: {
         id: bookingId,
         title: 'Consultation',
+        resource_id: 'cccccccc-cccc-4ccc-cccc-cccccccccccc',
         metadata: { artist_name: 'Synthetic', reschedule_token: 'secret-token' },
       },
       error: null,
     })
-    const eq = jest.fn().mockReturnValue({ maybeSingle })
-    const select = jest.fn().mockReturnValue({ eq })
-    from.mockReturnValue({ select })
+    const resourceMaybeSingle = jest.fn().mockResolvedValue({
+      data: { id: 'cccccccc-cccc-4ccc-cccc-cccccccccccc', title: 'Print Room', location: 'Studio' },
+      error: null,
+    })
+    from.mockImplementation((table: string) => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: table === 'resources' ? resourceMaybeSingle : maybeSingle,
+        }),
+      }),
+    }))
 
     const response = await getBookingById(
       new NextRequest('https://example.test/api/bookings/' + bookingId),
@@ -139,6 +148,7 @@ describe('public booking confirmation read', () => {
     const body = await response.json()
     expect(response.status).toBe(200)
     expect(body.booking.id).toBe(bookingId)
+    expect(body.booking.resources.title).toBe('Print Room')
     expect(body.booking.metadata.reschedule_token).toBeUndefined()
     expect(authorized).not.toHaveBeenCalled()
   })
