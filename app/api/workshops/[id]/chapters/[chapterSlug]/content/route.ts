@@ -88,7 +88,6 @@ export async function GET(
         estimated_time: chapter.estimated_time,
         content: content,
         file_exists: fileExists,
-        content_path: contentPath
       },
       workshop: {
         id: workshop.id,

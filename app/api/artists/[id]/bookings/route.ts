@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase';
+import { requireOrganizationStaff } from '@/lib/security/require-organization-staff';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,8 +27,8 @@ export async function POST(
       bookerName,
       bookerEmail,
       bookerPhone,
-      status = 'pending'
     } = body;
+    const status = 'pending';
 
     // Validate required fields
     if (!organizationId || !title || !startTime || !endTime || !bookerName || !bookerEmail) {
@@ -119,13 +120,25 @@ export async function GET(
   try {
     console.log('🔍 Artist Bookings API: Starting request');
     const { id: artistId } = await params;
-    
-    console.log('🔍 Artist Bookings API: Fetching bookings for artist:', artistId);
-
     const supabaseAdmin = getSupabaseAdmin();
 
+    const { data: artist, error: artistError } = await supabaseAdmin
+      .from('artist_profiles')
+      .select('id, organization_id')
+      .eq('id', artistId)
+      .maybeSingle();
+
+    if (artistError || !artist?.organization_id) {
+      return NextResponse.json({ error: 'Artist not found' }, { status: 404 });
+    }
+
+    const access = await requireOrganizationStaff(artist.organization_id);
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status });
+    }
+
     // Get all bookings for this artist
-    const { data: bookings, error } = await supabaseAdmin
+    const { data: bookings, error } = await access.db
       .from('bookings')
       .select(`
         id,

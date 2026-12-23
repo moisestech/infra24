@@ -1,98 +1,49 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
-import { createClient } from '@supabase/supabase-js';
+import { getSupabaseAdmin } from '@/lib/supabase';
+import { requireOrganizationStaff } from '@/lib/security/require-organization-staff';
+import { isPublicArtist, PUBLIC_ARTIST_SELECT, toPublicArtist } from '@/lib/security/public-artist';
 
 export const dynamic = 'force-dynamic';
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  {
-    auth: {
-      autoRefreshToken: false,
-      persistSession: false
-    }
-  }
-);
-
 export async function GET(request: NextRequest) {
   try {
-    console.log('🔍 Artists API: Starting request');
-    
-    // Temporarily disable authentication for testing
-    // const { userId } = await auth();
-    // if (!userId) {
-    //   return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    // }
-
     const { searchParams } = new URL(request.url);
     const orgId = searchParams.get('orgId');
     const role = searchParams.get('role');
     const studio = searchParams.get('studio');
 
-    console.log('🔍 Artists API: Query parameters:', { orgId, role, studio });
-
+    const supabase = getSupabaseAdmin();
     let query = supabase
       .from('artist_profiles')
-      .select(`
-        id,
-        name,
-        bio,
-        avatar_url,
-        profile_image,
-        cover_image_url,
-        website,
-        website_url,
-        instagram,
-        instagram_handle,
-        phone,
-        studio_type,
-        studio_location,
-        skills,
-        mediums,
-        location,
-        is_public,
-        is_featured,
-        metadata,
-        created_at,
-        updated_at,
-        organization_id
-      `);
+      .select(PUBLIC_ARTIST_SELECT);
 
     if (orgId) {
-      console.log('🔍 Artists API: Filtering by organization_id:', orgId);
       query = query.eq('organization_id', orgId);
     }
 
     if (role) {
-      console.log('🔍 Artists API: Filtering by role:', role);
       query = query.eq('role', role);
     }
 
     if (studio) {
-      console.log('🔍 Artists API: Filtering by studio:', studio);
       query = query.eq('studio', studio);
     }
 
-    console.log('🔍 Artists API: Executing query...');
     const { data: artists, error } = await query.order('name', { ascending: true });
 
     if (error) {
-      console.error('❌ Artists API: Error fetching artists:', error);
+      console.error('Artists API: Error fetching artists:', error);
       return NextResponse.json({ error: 'Failed to fetch artists' }, { status: 500 });
     }
 
-    console.log('🔍 Artists API: Query successful, found', artists?.length || 0, 'artists');
-    console.log('🔍 Artists API: Artists data:', artists);
-
-    const normalized = (artists || []).map((a) => ({
-      ...a,
-      profile_image: a.profile_image || a.avatar_url || null,
-    }));
+    const normalized = (artists || [])
+      .filter((artist) => isPublicArtist(artist))
+      .map((artist) => toPublicArtist(artist));
 
     return NextResponse.json({ artists: normalized }, { status: 200 });
   } catch (error) {
-    console.error('❌ Artists API: Unexpected error:', error);
+    console.error('Artists API: Unexpected error:', error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }
@@ -106,25 +57,12 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const { name, bio, profile_image_url, studio, role, org_id } = body;
-
-    // Check if user has permission to create artist profiles
-    const { data: membership, error: membershipError } = await supabase
-      .from('org_memberships')
-      .select('role')
-      .eq('org_id', org_id)
-      .eq('clerk_user_id', userId)
-      .single();
-
-    if (membershipError || !membership) {
-      return NextResponse.json({ error: 'Not authorized to create artist profiles' }, { status: 403 });
+    const access = await requireOrganizationStaff(org_id);
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status });
     }
 
-    const userRole = membership.role;
-    if (!['super_admin', 'org_admin', 'moderator'].includes(userRole)) {
-      return NextResponse.json({ error: 'Insufficient permissions' }, { status: 403 });
-    }
-
-    const { data: artist, error } = await supabase
+    const { data: artist, error } = await access.db
       .from('artist_profiles')
       .insert({
         name,
@@ -132,10 +70,10 @@ export async function POST(request: NextRequest) {
         profile_image_url,
         studio,
         role,
-        org_id,
+        organization_id: access.orgId,
         status: 'active'
       })
-      .select()
+      .select(PUBLIC_ARTIST_SELECT)
       .single();
 
     if (error) {
@@ -143,7 +81,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to create artist profile' }, { status: 500 });
     }
 
-    return NextResponse.json({ artist }, { status: 201 });
+    return NextResponse.json({ artist: toPublicArtist(artist) }, { status: 201 });
   } catch (error) {
     console.error('Error in create artist API:', error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });

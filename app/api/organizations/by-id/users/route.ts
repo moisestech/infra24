@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
+import { requireOrganizationStaff } from '@/lib/security/require-organization-staff';
 import { createClient } from '@supabase/supabase-js';
 
 export const dynamic = 'force-dynamic';
@@ -20,12 +20,11 @@ export async function GET(
   { params }: { params: Promise<{ orgId: string }> }
 ) {
   try {
-    const { userId } = await auth();
-    if (!userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
     const { orgId: id } = await params;
+    const access = await requireOrganizationStaff(id);
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status });
+    }
 
     // First, get the organization by ID
     const { data: organization, error: orgError } = await supabase
@@ -36,25 +35,6 @@ export async function GET(
 
     if (orgError || !organization) {
       return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
-    }
-
-    // Check if user has access to this organization
-    const { data: userMembership } = await supabase
-      .from('org_memberships')
-      .select('role, org_id')
-      .eq('clerk_user_id', userId)
-      .single();
-
-    // For now, allow access if user has any membership (super admin logic)
-    // TODO: Implement proper organization-specific access control
-    if (!userMembership) {
-      // Allow access for now - this will be refined later
-      console.log('No membership found for user, but allowing access for development');
-    } else {
-      // Super admins can see all organizations, others can only see their own
-      if (userMembership.role !== 'super_admin' && userMembership.org_id !== organization.id) {
-        return NextResponse.json({ error: 'Access denied' }, { status: 403 });
-      }
     }
 
     // Get all memberships for this organization
