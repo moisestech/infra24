@@ -1,50 +1,37 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
+import { requireOrganizationStaff } from '@/lib/security/require-organization-staff'
+import { NextRequest, NextResponse } from 'next/server'
 
-export const dynamic = 'force-dynamic';
+export const dynamic = 'force-dynamic'
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
-
-const supabase = createClient(supabaseUrl, supabaseServiceKey);
+const PRIVATE = { 'Cache-Control': 'private, no-store' }
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ orgId: string }> }
 ) {
   try {
-    const { orgId } = await params;
-
-    if (!orgId) {
-      return NextResponse.json(
-        { error: 'Organization ID is required' },
-        { status: 400 }
-      );
+    const { orgId } = await params
+    const access = await requireOrganizationStaff(orgId)
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status, headers: PRIVATE })
     }
 
-    // Get resources for the organization
-    const { data: resources, error } = await supabase
+    const { data: resources, error } = await access.db
       .from('resources')
       .select('*')
-      .eq('organization_id', orgId)
+      .eq('org_id', access.orgId)
       .eq('is_active', true)
-      .order('title');
+      .order('title')
 
     if (error) {
-      console.error('Error fetching resources:', error);
-      return NextResponse.json(
-        { error: 'Failed to fetch resources' },
-        { status: 500 }
-      );
+      console.error('Error fetching resources:', error)
+      return NextResponse.json({ error: 'Failed to fetch resources' }, { status: 500, headers: PRIVATE })
     }
 
-    return NextResponse.json({ resources });
+    return NextResponse.json({ resources }, { headers: PRIVATE })
   } catch (error) {
-    console.error('Error in resources API:', error);
-    return NextResponse.json(
-      { error: 'Internal server error' },
-      { status: 500 }
-    );
+    console.error('Error in resources API:', error)
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500, headers: PRIVATE })
   }
 }
 
@@ -53,40 +40,41 @@ export async function POST(
   { params }: { params: Promise<{ orgId: string }> }
 ) {
   try {
-    const { orgId } = await params;
-    const body = await request.json();
-
-    if (!orgId) {
-      return NextResponse.json(
-        { error: 'Organization ID is required' },
-        { status: 400 }
-      );
+    const { orgId } = await params
+    const access = await requireOrganizationStaff(orgId)
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status, headers: PRIVATE })
     }
 
-    // Create new resource
-    const { data: resource, error } = await supabase
+    const { title, description, type, capacity, is_bookable } = await request.json()
+    if (
+      typeof title !== 'string' ||
+      !title.trim() ||
+      !['space', 'equipment', 'person', 'other'].includes(type) ||
+      (capacity !== undefined && (!Number.isInteger(capacity) || capacity < 1))
+    ) {
+      return NextResponse.json({ error: 'Invalid resource' }, { status: 400, headers: PRIVATE })
+    }
+
+    const { data: resource, error } = await access.db
       .from('resources')
       .insert({
-        organization_id: orgId,
-        ...body
+        org_id: access.orgId,
+        title: title.trim(),
+        type,
+        description: typeof description === 'string' ? description : '',
+        capacity: capacity ?? 1,
+        is_bookable: is_bookable === true,
       })
       .select()
-      .single();
+      .single()
 
     if (error) {
-      console.error('Error creating resource:', error);
-      return NextResponse.json(
-        { error: 'Failed to create resource' },
-        { status: 500 }
-      );
+      return NextResponse.json({ error: 'Failed to create resource' }, { status: 500, headers: PRIVATE })
     }
 
-    return NextResponse.json(resource, { status: 201 });
-  } catch (error) {
-    console.error('Error in resources POST API:', error);
-    return NextResponse.json(
-      { error: 'Internal server error' },
-      { status: 500 }
-    );
+    return NextResponse.json(resource, { status: 201, headers: PRIVATE })
+  } catch {
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500, headers: PRIVATE })
   }
 }
