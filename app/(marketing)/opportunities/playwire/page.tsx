@@ -1,11 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import dynamic from 'next/dynamic'
-
-const PublisherJourneyDemo = dynamic(
-  () => import('@/features/playwire-demo/PublisherJourneyDemo').then((m) => m.PublisherJourneyDemo),
-  { ssr: false }
-)
+import { PublisherJourneyDemoClient } from '@/features/playwire-demo/PublisherJourneyDemoClient'
 
 export const metadata: Metadata = {
   title: 'Playwire RAMP — publisher journey (concept demo)',
@@ -46,7 +41,7 @@ export default function PlaywireOpportunityPage() {
         </div>
       </section>
       <div className="mx-auto max-w-5xl px-4 pb-20 sm:px-6">
-        <PublisherJourneyDemo />
+        <PublisherJourneyDemoClient />
       </div>
     </div>
   )

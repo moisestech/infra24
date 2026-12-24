@@ -1,21 +1,9 @@
 import type { Metadata } from 'next'
-import nextDynamic from 'next/dynamic'
 import { redirect } from 'next/navigation'
 
-import { MemoryAgentPageSkeleton } from '@/components/memory-agent/MemoryAgentPageSkeleton'
+import { MemoryAgentShellClient } from '@/components/memory-agent/MemoryAgentShellClient'
 import { getMemoryAgentBranding } from '@/lib/memory-agent/org-branding'
 import { getTenantConfig } from '@/lib/tenant'
-
-const MemoryAgentShell = nextDynamic(
-  () =>
-    import('@/components/memory-agent/MemoryAgentShell').then((m) => m.MemoryAgentShell),
-  {
-    ssr: false,
-    loading: () => (
-      <MemoryAgentPageSkeleton slug="…" orgName="Memory Agent" />
-    ),
-  }
-)
 
 export const dynamic = 'force-dynamic'
 
@@ -39,5 +27,5 @@ export default async function OrgMemoryAgentPage({ params }: PageProps) {
   const tenant = getTenantConfig(slug)
   const orgName = tenant?.name ?? slug
 
-  return <MemoryAgentShell slug={slug} orgName={orgName} />
+  return <MemoryAgentShellClient slug={slug} orgName={orgName} />
 }

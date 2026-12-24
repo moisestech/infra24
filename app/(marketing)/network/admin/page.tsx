@@ -1,21 +1,11 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { Breadcrumbs } from '@/components/marketing/cdc/Breadcrumbs'
 import { EraPill } from '@/components/era/EraPill'
+import { GraphExplorerClient } from '@/components/marketing/dcc-network/GraphExplorerClient'
 import { cdcPageMetadata } from '@/lib/cdc/metadata'
 import { getCdcBreadcrumbs } from '@/lib/cdc/routes'
-
-const GraphExplorer = dynamic(
-  () => import('@/components/marketing/dcc-network/GraphExplorer').then((m) => m.GraphExplorer),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="min-h-[min(85dvh,720px)] w-full animate-pulse rounded-xl bg-neutral-900/60" aria-hidden />
-    ),
-  }
-)
 
 const path = '/network/admin'
 
@@ -52,7 +42,7 @@ export default function NetworkAdminPage() {
 
       <div className="mx-auto max-w-7xl px-4 pb-16 sm:px-6 lg:px-8">
         <div className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 sm:p-6">
-          <GraphExplorer surface="explorer" mode="admin" visibility="internal" showModeToggle={false} admin className="text-neutral-100" />
+          <GraphExplorerClient surface="explorer" mode="admin" visibility="internal" showModeToggle={false} admin className="text-neutral-100" />
         </div>
       </div>
     </div>
