@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 import { createClient } from '@/lib/supabase'
+import { optionalOrganizationStaff } from '@/lib/security/optional-organization-staff'
+import { isPublicWorkshop, toPublicWorkshop } from '@/lib/security/public-workshop'
 
 export const dynamic = 'force-dynamic';
 
@@ -49,23 +51,21 @@ export async function GET(
 
     console.log('✅ Workshop found:', workshop.title)
 
-    // Temporarily skip membership check for testing
-    // // Check if user has access to this workshop's organization
-    // const { data: membership, error: membershipError } = await supabase
-    //   .from('org_memberships')
-    //   .select('role')
-    //   .eq('organization_id', workshop.organization_id)
-    //   .eq('clerk_user_id', userId)
-    //   .eq('is_active', true)
-    //   .single()
+    const staff = await optionalOrganizationStaff(workshop.organization_id)
+    if (staff.ok) {
+      return NextResponse.json({
+        success: true,
+        data: workshop
+      })
+    }
 
-    // if (membershipError || !membership) {
-    //   return NextResponse.json({ error: 'Access denied' }, { status: 403 })
-    // }
+    if (!isPublicWorkshop(workshop)) {
+      return NextResponse.json({ error: 'Workshop not found' }, { status: 404 })
+    }
 
     return NextResponse.json({
       success: true,
-      data: workshop
+      data: toPublicWorkshop(workshop)
     })
 
   } catch (error) {

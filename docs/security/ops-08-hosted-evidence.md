@@ -107,5 +107,5 @@ The session pooler and the direct host present `Supabase Root 2021 CA`. System a
 ## Remaining gates
 
 1. Create the Clerk production instance, confirm DNS, and write coordinator memberships. Separate approval.
-2. Merge PR 109 and verify production operations and report access. Separate approval.
+2. Verify production operations and report access on the Clerk 4 baseline already merged to `main`. Separate approval.
 3. Production remains NO-GO.

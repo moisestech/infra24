@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { optionalOrganizationStaff } from '@/lib/security/optional-organization-staff';
+import { isPublicWorkshop, toPublicWorkshop } from '@/lib/security/public-workshop';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,8 +41,13 @@ export async function GET(
       });
     }
 
+    const staff = await optionalOrganizationStaff(orgId);
+    const visible = staff.ok
+      ? (workshops || [])
+      : (workshops || []).filter((workshop) => isPublicWorkshop(workshop)).map((workshop) => toPublicWorkshop(workshop));
+
     return NextResponse.json({
-      workshops: workshops || []
+      workshops: visible
     });
 
   } catch (error) {

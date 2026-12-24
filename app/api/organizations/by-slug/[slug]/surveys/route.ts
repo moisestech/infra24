@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 import { createClient } from '@/lib/supabase/server'
+import { optionalOrganizationStaff } from '@/lib/security/optional-organization-staff'
 
 export const dynamic = 'force-dynamic';
 
@@ -66,13 +67,18 @@ export async function GET(
 
     console.log('📋 Found surveys:', surveys?.length || 0)
 
+    const staff = await optionalOrganizationStaff(organization.id)
+    const visible = staff.ok
+      ? (surveys || [])
+      : (surveys || []).filter((survey) => survey.is_public === true)
+
     return NextResponse.json({
       organization: {
         id: organization.id,
         name: organization.name,
         slug: organization.slug
       },
-      surveys: surveys || []
+      surveys: visible
     })
 
   } catch (error) {
