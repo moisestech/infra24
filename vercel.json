@@ -8,7 +8,7 @@
     }
   ],
   "env": {
-    "NEXT_PUBLIC_APP_URL": "https://infra24.com"
+    "NEXT_PUBLIC_APP_URL": "https://www.dcc.miami"
   },
   "headers": [
     {

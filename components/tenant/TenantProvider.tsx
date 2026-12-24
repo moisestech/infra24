@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { TenantConfig, getTenantConfig, getTenantCSSVariables } from '@/lib/tenant';
+import { resolveClientTenantId } from '@/lib/tenant-host';
 
 interface TenantContextType {
   tenantId: string | null;
@@ -41,28 +42,13 @@ export function TenantProvider({ children }: TenantProviderProps) {
         setIsLoading(true);
         setError(null);
         
-        // Extract tenant from pathname (e.g., /o/bakehouse/...)
-        const pathSegments = pathname.split('/').filter(Boolean);
-        let detectedTenantId: string | null = null;
-        
-        if (pathSegments[0] === 'o' && pathSegments[1]) {
-          detectedTenantId = pathSegments[1];
-        }
-        
-        // If no tenant found in path, check for subdomain
-        if (!detectedTenantId && typeof window !== 'undefined') {
-          const hostname = window.location.hostname;
-          const subdomain = hostname.split('.')[0];
-          
-          if (subdomain && subdomain !== 'www' && subdomain !== 'localhost') {
-            detectedTenantId = subdomain;
-          }
-        }
+        const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
+        const detectedTenantId = resolveClientTenantId(pathname, hostname);
         
         if (detectedTenantId) {
           const config = getTenantConfig(detectedTenantId);
+          setTenantId(detectedTenantId);
           if (config) {
-            setTenantId(detectedTenantId);
             setTenantConfig(config);
             
             // Apply tenant-specific CSS variables
@@ -79,7 +65,7 @@ export function TenantProvider({ children }: TenantProviderProps) {
               favicon.href = config.theme.favicon;
             }
           } else {
-            setError(`Tenant configuration not found for: ${detectedTenantId}`);
+            setTenantConfig(null);
           }
         } else {
           setTenantId(null);
