@@ -82,11 +82,8 @@ export async function GET(
         type,
         sub_type,
         primary_link,
-        qr_destination_url,
         additional_info,
         image_url,
-        image_layout,
-        metadata,
         media,
         people,
         external_orgs,
@@ -96,8 +93,7 @@ export async function GET(
         is_time_tbd,
         rsvp_label,
         rsvp_url,
-        event_state,
-        department_id
+        event_state
       `)
       .eq('org_id', organization.id)
       .is('deleted_at', null)
@@ -198,9 +194,7 @@ export async function POST(
         scheduled_at: body.scheduled_at || null,
         expires_at: body.expires_at || null,
         published_at: body.status === 'published' ? new Date().toISOString() : null,
-        image_url: body.image_url || null,
-        image_layout: body.image_layout || null,
-        department_id: body.department_id || null
+        image_url: body.image_url || null
       })
       .select()
       .single();

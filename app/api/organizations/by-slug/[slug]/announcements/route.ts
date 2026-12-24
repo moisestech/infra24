@@ -143,9 +143,7 @@ export async function POST(
       scheduled_at: body.scheduled_at || null,
       expires_at: body.expires_at || null,
       location: body.location || null,
-      metadata: body.metadata ?? {},
-      image_url: body.image_url || null,
-      image_layout: body.image_layout || null
+      image_url: body.image_url || null
     };
 
     if (body.primary_link !== undefined && body.primary_link !== null && String(body.primary_link).trim() !== '') {
@@ -156,20 +154,6 @@ export async function POST(
       announcementData.primary_link = pl;
     } else if (body.primary_link === null || body.primary_link === '') {
       announcementData.primary_link = null;
-    }
-
-    if (
-      body.qr_destination_url !== undefined &&
-      body.qr_destination_url !== null &&
-      String(body.qr_destination_url).trim() !== ''
-    ) {
-      const qr = getValidatedAnnouncementRedirectTarget(String(body.qr_destination_url));
-      if (!qr) {
-        return NextResponse.json({ error: 'Invalid qr_destination_url' }, { status: 400 });
-      }
-      announcementData.qr_destination_url = qr;
-    } else if (body.qr_destination_url === null || body.qr_destination_url === '') {
-      announcementData.qr_destination_url = null;
     }
 
     const { data: announcement, error: createError } = await supabase

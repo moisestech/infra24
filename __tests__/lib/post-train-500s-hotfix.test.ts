@@ -210,6 +210,9 @@ describe('post-train by-slug surveys and announcements', () => {
     expect(PUBLIC_ANNOUNCEMENT_SELECT).not.toContain('content')
     expect(PUBLIC_ANNOUNCEMENT_SELECT).not.toContain('created_by')
     expect(PUBLIC_ANNOUNCEMENT_SELECT).not.toContain('updated_by')
+    expect(PUBLIC_ANNOUNCEMENT_SELECT).not.toContain('metadata')
+    expect(PUBLIC_ANNOUNCEMENT_SELECT).not.toContain('image_layout')
+    expect(PUBLIC_ANNOUNCEMENT_SELECT).not.toContain('qr_destination_url')
 
     from.mockImplementation((table: string) => {
       if (table === 'organizations') {
