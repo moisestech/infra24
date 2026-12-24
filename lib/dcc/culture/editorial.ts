@@ -494,7 +494,15 @@ export function getRelatedEditorial(
  * institutional thesis most directly. Studio and network remain scales of inquiry,
  * not empty sections.
  */
-export const JOURNAL_OPENING_SEQUENCE = [
+export type JournalOpeningSequenceItem = {
+  id: string
+  n: string
+  scale: 'Artist' | 'Institution' | 'City'
+  question: string
+  lead?: boolean
+}
+
+export const JOURNAL_OPENING_SEQUENCE: readonly JournalOpeningSequenceItem[] = [
   {
     id: 'a-digital-lab-is-not-a-room-full-of-equipment',
     n: '01',
@@ -517,9 +525,7 @@ export const JOURNAL_OPENING_SEQUENCE = [
     question:
       'What does a city inherit when an artwork is also a technological system?',
   },
-] as const
-
-export type JournalOpeningSequenceItem = (typeof JOURNAL_OPENING_SEQUENCE)[number]
+]
 
 /**
  * Publication reading order for essay prev/next — not `publishedAt`.

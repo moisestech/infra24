@@ -145,7 +145,7 @@ function runForceLayout(
 
   const links = edges.map((e) => ({ source: e.source, target: e.target, weight: e.weight ?? 1 }))
 
-  const sim = forceSimulation(simNodes as SimNode & { index?: number }[])
+  const sim = forceSimulation(simNodes as unknown as Array<SimNode & { index?: number }>)
     .force(
       'link',
       forceLink(links)

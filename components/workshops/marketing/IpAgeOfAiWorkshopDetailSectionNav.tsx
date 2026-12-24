@@ -56,9 +56,9 @@ export function IpAgeOfAiWorkshopDetailSectionNav({
     { label: 'Gallery', targetId: ids.gallery, hide: !galleryVisible },
     { label: 'Outcomes', targetId: ids.outcomes, hide: !outcomesVisible },
     { label: "Who it's for", targetId: ids.audience, hide: !audienceVisible },
-    { label: 'Session details', targetId: ids.session, tab: 'workshop', hide: !tabsVisible },
-    { label: 'Modules & video', targetId: ids.learn, tab: 'learn', hide: !tabsVisible },
-    { label: 'PDF templates', targetId: ids.pdfTemplates, tab: 'learn', hide: !tabsVisible },
+    { label: 'Session details', targetId: ids.session, tab: 'workshop' as const, hide: !tabsVisible },
+    { label: 'Modules & video', targetId: ids.learn, tab: 'learn' as const, hide: !tabsVisible },
+    { label: 'PDF templates', targetId: ids.pdfTemplates, tab: 'learn' as const, hide: !tabsVisible },
   ].filter((x) => !x.hide)
 
   function RowButton({ item }: { item: NavItem }) {

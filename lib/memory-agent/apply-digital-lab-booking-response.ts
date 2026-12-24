@@ -56,6 +56,12 @@ export function applyDigitalLabBookingResponse(args: {
       summary: o.description,
       ctaLabel: 'Book',
       ctaUrl: o.bookUrl,
+      recordKind: 'workshop' as const,
+      source: 'cms_story' as const,
+      sourceRecordId: o.key,
+      bookable: true,
+      allowPublicActions: true,
+      publicSafe: true,
     }))
 
   return {

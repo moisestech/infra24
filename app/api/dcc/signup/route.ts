@@ -8,8 +8,8 @@ import {
   mergeCampaignLink,
 } from '@/lib/dcc/signup/map-to-airtable'
 import { mergeSignupIntoExistingPerson } from '@/lib/dcc/signup/merge-person-fields'
-import { dccSignupQuickSchema } from '@/lib/dcc/signup/schema-quick'
-import { dccSignupFormSchema } from '@/lib/dcc/signup/schema'
+import { dccSignupQuickSchema, type DccSignupQuickInput } from '@/lib/dcc/signup/schema-quick'
+import { dccSignupFormSchema, type DccSignupFormInput } from '@/lib/dcc/signup/schema'
 import { resolveCampaignRecordId } from '@/lib/dcc/signup/resolve-campaign'
 import { resolveSignupSourceLabel } from '@/lib/dcc/signup/signup-source-labels'
 import { sendDccSignupWelcomeEmail } from '@/lib/dcc/signup/send-welcome-email'
@@ -66,8 +66,8 @@ export async function handleDccSignupPost(body: unknown) {
 
   let fields =
     mode === 'full'
-      ? mapSignupToAirtableFields(input, pathway, submittedAt)
-      : mapQuickSignupToAirtableFields(input, pathway, submittedAt)
+      ? mapSignupToAirtableFields(input as DccSignupFormInput, pathway, submittedAt)
+      : mapQuickSignupToAirtableFields(input as DccSignupQuickInput, pathway, submittedAt)
 
   if (existingRecord) {
     fields = mergeSignupIntoExistingPerson(existingRecord, fields, {

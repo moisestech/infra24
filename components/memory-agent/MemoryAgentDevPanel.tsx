@@ -10,8 +10,8 @@ import { MemoryAgentVoiceOutputPanel } from '@/components/memory-agent/MemoryAge
 import { useVoiceRecorder } from '@/hooks/memory-agent/useVoiceRecorder'
 import { ma } from '@/lib/memory-agent/ui-tokens'
 import { cn } from '@/lib/utils'
+import type { MemoryAgentAssetsSource } from '@/hooks/memory-agent/useMemoryAgentGeneratedAssets'
 import type {
-  MemoryAgentAssetsSource,
   MemoryAgentGeneratedAsset,
   MemoryAgentGeneratedAssetStatus,
   MemoryAgentMode,

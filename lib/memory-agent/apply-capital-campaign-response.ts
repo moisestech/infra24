@@ -14,6 +14,12 @@ function buildCapitalCampaignEventCard(): MemoryAgentEventCard {
     location: CAPITAL_CAMPAIGN_SHOWCASE.location,
     ctaLabel: 'Learn more & support',
     ctaUrl: CAPITAL_CAMPAIGN_SHOWCASE.campaignUrl,
+    recordKind: 'opportunity',
+    source: 'cms_story',
+    sourceRecordId: CAPITAL_CAMPAIGN_SHOWCASE.key,
+    bookable: false,
+    allowPublicActions: true,
+    publicSafe: true,
   }
 }
 
