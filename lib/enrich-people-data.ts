@@ -129,7 +129,6 @@ export async function loadPeopleEnrichmentContext(
           name,
           email,
           profile_image,
-          avatar_url,
           studio_location,
           metadata,
           is_claimed,

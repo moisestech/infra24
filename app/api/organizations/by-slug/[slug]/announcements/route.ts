@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 import { getValidatedAnnouncementRedirectTarget } from '@/lib/announcements/scan-target';
 import { enrichAnnouncementsPeople } from '@/lib/enrich-people-data';
 import { optionalOrganizationStaff } from '@/lib/security/optional-organization-staff';
+import { PUBLIC_ANNOUNCEMENT_SELECT, toPublicAnnouncement } from '@/lib/security/public-announcement';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,88 +24,51 @@ export async function GET(
   { params }: { params: Promise<{ slug: string }> }
 ) {
   try {
-    const { userId } = await auth();
-    console.log('🔐 Auth check - userId:', userId ? 'present' : 'missing');
-    
     const { slug } = await params;
-    console.log('🏢 Fetching announcements for organization slug:', slug);
+    if (!slug) {
+      return NextResponse.json({ error: 'Organization slug is required' }, { status: 400 });
+    }
 
-    // First, get the organization by slug
     const { data: organization, error: orgError } = await supabase
       .from('organizations')
       .select('id, name, slug')
       .eq('slug', slug)
-      .single();
+      .maybeSingle();
 
-    if (orgError || !organization) {
-      console.log('🏢 Organization not found for slug:', slug, 'Error:', orgError);
+    if (orgError) {
+      console.error('Error loading organization for announcements:', orgError);
+      return NextResponse.json({ error: 'Failed to fetch announcements' }, { status: 500 });
+    }
+
+    if (!organization) {
       return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
     }
 
-    console.log('🏢 Found organization:', organization);
-
-    // Get announcements for this organization
-    // Include both old schema (content) and new schema (body) fields for compatibility
     let query = supabase
       .from('announcements')
-      .select(`
-        id,
-        title,
-        content,
-        body,
-        type,
-        sub_type,
-        priority,
-        visibility,
-        start_date,
-        end_date,
-        starts_at,
-        ends_at,
-        scheduled_at,
-        expires_at,
-        location,
-        key_people,
-        people,
-        external_orgs,
-        metadata,
-        is_active,
-        status,
-        tags,
-        primary_link,
-        qr_destination_url,
-        additional_info,
-        created_at,
-        updated_at,
-        created_by,
-        updated_by,
-        author_clerk_id,
-        image_url,
-        image_layout,
-        media
-      `)
-      .or(`organization_id.eq.${organization.id},org_id.eq.${organization.id}`)
+      .select(PUBLIC_ANNOUNCEMENT_SELECT)
+      .eq('org_id', organization.id)
+      .is('deleted_at', null)
       .order('created_at', { ascending: false });
 
     const staff = await optionalOrganizationStaff(organization.id);
     if (!staff.ok) {
-      query = query.eq('is_active', true).in('visibility', ['public', 'both']);
+      query = query.in('visibility', ['public', 'both']);
     }
 
     const { data: announcements, error: announcementsError } = await query;
 
     if (announcementsError) {
-      console.error('📢 Error fetching announcements:', announcementsError);
+      console.error('Error fetching announcements:', announcementsError);
       return NextResponse.json({ error: 'Failed to fetch announcements' }, { status: 500 });
     }
 
-    console.log('📢 Successfully fetched announcements:', announcements?.length || 0, 'announcements');
-
     const visibleAnnouncements = staff.ok
-      ? (announcements || [])
-      : (announcements || []).map((announcement) => {
-          const { author_clerk_id, created_by, updated_by, ...safe } = announcement as Record<string, unknown>;
-          return safe;
-        });
+      ? (announcements || []).map((announcement) => ({
+          ...announcement,
+          content: (announcement as { body?: string | null }).body || null,
+        }))
+      : (announcements || []).map((announcement) => toPublicAnnouncement(announcement));
 
     const enrichedAnnouncements = await enrichAnnouncementsPeople(visibleAnnouncements, organization);
 
@@ -139,18 +103,16 @@ export async function POST(
     const { slug } = await params;
     const body = await request.json();
 
-    // First, get the organization by slug
     const { data: organization, error: orgError } = await supabase
       .from('organizations')
       .select('id, name, slug')
       .eq('slug', slug)
-      .single();
+      .maybeSingle();
 
     if (orgError || !organization) {
       return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
     }
 
-    // Check if user has access to this organization
     const { data: userMembership } = await supabase
       .from('org_memberships')
       .select('role, org_id')
@@ -161,32 +123,27 @@ export async function POST(
       return NextResponse.json({ error: 'User membership not found' }, { status: 404 });
     }
 
-    // Super admins can see all organizations, others can only see their own
     if (userMembership.role !== 'super_admin' && userMembership.org_id !== organization.id) {
       return NextResponse.json({ error: 'Access denied' }, { status: 403 });
     }
 
-    // Check if user has permission to create announcements
     if (!['super_admin', 'org_admin', 'moderator', 'resident'].includes(userMembership.role)) {
       return NextResponse.json({ error: 'Insufficient permissions' }, { status: 403 });
     }
 
-    // Create the announcement using correct schema
-    // Support both old schema (content, created_by) and new schema (body, author_clerk_id)
-    const announcementData: any = {
+    const announcementData: Record<string, unknown> = {
       org_id: organization.id,
-      organization_id: organization.id,
       title: body.title,
-      is_active: body.is_active !== false, // Default to true
-      priority: body.priority || 'normal',
+      body: body.body ?? body.content ?? null,
+      author_clerk_id: userId,
+      status: body.status || 'draft',
+      priority: body.priority || 0,
       visibility: body.visibility || 'internal',
-      start_date: body.start_date || null,
-      end_date: body.end_date || null,
+      tags: body.tags || [],
+      scheduled_at: body.scheduled_at || null,
+      expires_at: body.expires_at || null,
       location: body.location || null,
-      key_people: body.key_people || [],
-      metadata: body.metadata ?? {},
-      image_url: body.image_url || null,
-      image_layout: body.image_layout || null
+      image_url: body.image_url || null
     };
 
     if (body.primary_link !== undefined && body.primary_link !== null && String(body.primary_link).trim() !== '') {
@@ -197,33 +154,6 @@ export async function POST(
       announcementData.primary_link = pl;
     } else if (body.primary_link === null || body.primary_link === '') {
       announcementData.primary_link = null;
-    }
-
-    if (
-      body.qr_destination_url !== undefined &&
-      body.qr_destination_url !== null &&
-      String(body.qr_destination_url).trim() !== ''
-    ) {
-      const qr = getValidatedAnnouncementRedirectTarget(String(body.qr_destination_url));
-      if (!qr) {
-        return NextResponse.json({ error: 'Invalid qr_destination_url' }, { status: 400 });
-      }
-      announcementData.qr_destination_url = qr;
-    } else if (body.qr_destination_url === null || body.qr_destination_url === '') {
-      announcementData.qr_destination_url = null;
-    }
-
-    // Use new schema fields if provided, otherwise fall back to old schema
-    if (body.body !== undefined) {
-      announcementData.body = body.body;
-      announcementData.author_clerk_id = userId;
-      announcementData.status = body.status || 'draft';
-      announcementData.tags = body.tags || [];
-      announcementData.scheduled_at = body.scheduled_at || null;
-      announcementData.expires_at = body.expires_at || null;
-    } else {
-      announcementData.content = body.content;
-      announcementData.created_by = userId;
     }
 
     const { data: announcement, error: createError } = await supabase

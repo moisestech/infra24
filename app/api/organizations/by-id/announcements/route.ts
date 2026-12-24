@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { createClient } from '@supabase/supabase-js';
 import { enrichAnnouncementsPeople } from '@/lib/enrich-people-data';
+import { organizationIdFromRequest } from '@/lib/security/organization-id-from-request';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,7 +19,7 @@ const supabase = createClient(
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: Promise<{ orgId: string }> }
+  context: { params?: Promise<{ orgId: string }> | { orgId: string } } = {}
 ) {
   try {
     const { userId } = await auth();
@@ -26,7 +27,10 @@ export async function GET(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { orgId: id } = await params;
+    const id = await organizationIdFromRequest(request, context);
+    if (!id) {
+      return NextResponse.json({ error: 'Organization ID is required' }, { status: 400 });
+    }
 
     // First, get the organization by ID
     const { data: organization, error: orgError } = await supabase
@@ -78,11 +82,8 @@ export async function GET(
         type,
         sub_type,
         primary_link,
-        qr_destination_url,
         additional_info,
         image_url,
-        image_layout,
-        metadata,
         media,
         people,
         external_orgs,
@@ -92,8 +93,7 @@ export async function GET(
         is_time_tbd,
         rsvp_label,
         rsvp_url,
-        event_state,
-        department_id
+        event_state
       `)
       .eq('org_id', organization.id)
       .is('deleted_at', null)
@@ -133,7 +133,7 @@ export async function GET(
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: Promise<{ orgId: string }> }
+  context: { params?: Promise<{ orgId: string }> | { orgId: string } } = {}
 ) {
   try {
     const { userId } = await auth();
@@ -141,7 +141,10 @@ export async function POST(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { orgId: id } = await params;
+    const id = await organizationIdFromRequest(request, context);
+    if (!id) {
+      return NextResponse.json({ error: 'Organization ID is required' }, { status: 400 });
+    }
     const body = await request.json();
 
     // First, get the organization by ID
@@ -191,9 +194,7 @@ export async function POST(
         scheduled_at: body.scheduled_at || null,
         expires_at: body.expires_at || null,
         published_at: body.status === 'published' ? new Date().toISOString() : null,
-        image_url: body.image_url || null,
-        image_layout: body.image_layout || null,
-        department_id: body.department_id || null
+        image_url: body.image_url || null
       })
       .select()
       .single();

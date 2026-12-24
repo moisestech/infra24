@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { createClient } from '@/lib/supabase';
+import { organizationIdFromRequest } from '@/lib/security/organization-id-from-request';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: Promise<{ orgId: string }> }
+  context: { params?: Promise<{ orgId: string }> | { orgId: string } } = {}
 ) {
   try {
     const { userId } = await auth();
@@ -15,7 +16,10 @@ export async function GET(
     }
 
     const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
-    const { orgId } = await params;
+    const orgId = await organizationIdFromRequest(request, context);
+    if (!orgId) {
+      return NextResponse.json({ error: 'Organization ID is required' }, { status: 400 });
+    }
     const { searchParams } = new URL(request.url);
     
     const startDate = searchParams.get('start_date') || new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];

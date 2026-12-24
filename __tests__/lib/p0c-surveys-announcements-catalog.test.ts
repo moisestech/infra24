@@ -170,11 +170,11 @@ describe('P0-C survey and announcement gates', () => {
       if (table === 'organizations') {
         return thenable({ data: { id: orgId, name: 'Org', slug: 'oolite' }, error: null })
       }
-      if (table === 'surveys') {
+      if (table === 'submission_forms') {
         return thenable({
           data: [
-            { id: surveyId, title: 'Public', is_public: true, status: 'active' },
-            { id: 'ffffffff-ffff-4fff-ffff-ffffffffffff', title: 'Private', is_public: false, status: 'active' },
+            { id: surveyId, title: 'Public', is_public: true, is_active: true, type: 'survey' },
+            { id: 'ffffffff-ffff-4fff-ffff-ffffffffffff', title: 'Private', is_public: false, is_active: true, type: 'survey' },
           ],
           error: null,
         })
