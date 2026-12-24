@@ -124,6 +124,16 @@ describe('P0-B staff-only private reads and writes', () => {
     expect(from).not.toHaveBeenCalled()
   })
 
+  it('returns 401 for unsigned org user lists without a path organization ID', async () => {
+    const response = await listOrgUsers(
+      new NextRequest('https://example.test/api/organizations/by-id/users'),
+      {}
+    )
+    expect(response.status).toBe(401)
+    expect(response.status).not.toBe(500)
+    expect(from).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['enable-learn', () => enableLearn(new NextRequest('https://example.test/api/workshops/' + workshopId + '/enable-learn', { method: 'POST' }), { params: Promise.resolve({ id: workshopId }) })],
     ['chapters', () => createChapters(new NextRequest('https://example.test/api/workshops/' + workshopId + '/chapters', { method: 'POST', body: JSON.stringify({ chapters: [] }) }), { params: Promise.resolve({ id: workshopId }) })],
