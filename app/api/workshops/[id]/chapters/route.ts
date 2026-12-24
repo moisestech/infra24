@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@/lib/supabase/server';
+import { requireWorkshopStaff } from '@/lib/security/require-workshop-staff';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,15 +9,25 @@ export async function POST(
 ) {
   try {
     const { id } = await params;
-    const { chapters } = await request.json();
-    const supabase = createClient();
+    const access = await requireWorkshopStaff(id);
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status });
+    }
 
-    // Insert chapters
-    const { data, error } = await supabase
+    const { chapters } = await request.json();
+    if (!Array.isArray(chapters)) {
+      return NextResponse.json({ error: 'chapters must be an array' }, { status: 400 });
+    }
+
+    const { data, error } = await access.db
       .from('chapters')
-      .insert(chapters.map((chapter: any) => ({
-        ...chapter,
-        workshop_id: id
+      .insert(chapters.map((chapter: Record<string, unknown>) => ({
+        title: chapter.title,
+        description: chapter.description,
+        chapter_slug: chapter.chapter_slug,
+        order_index: chapter.order_index,
+        estimated_time: chapter.estimated_time,
+        workshop_id: access.workshopId
       })))
       .select();
 
@@ -26,11 +36,10 @@ export async function POST(
       return NextResponse.json({ error: 'Failed to create chapters' }, { status: 500 });
     }
 
-    return NextResponse.json({ 
-      success: true, 
-      chapters: data 
+    return NextResponse.json({
+      success: true,
+      chapters: data
     });
-
   } catch (error) {
     console.error('Error in chapters API:', error);
     return NextResponse.json(

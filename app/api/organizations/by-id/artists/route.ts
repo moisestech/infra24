@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { requireOrganizationStaff } from '@/lib/security/require-organization-staff';
+import { toPublicArtist } from '@/lib/security/public-artist';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,8 +36,7 @@ export async function GET(
         mediums,
         website_url,
         instagram_handle,
-        email,
-        phone
+        is_public
       `)
       .eq('organization_id', orgId)
       .eq('is_active', true)
@@ -49,7 +50,11 @@ export async function GET(
       );
     }
 
-    return NextResponse.json({ artists });
+    return NextResponse.json({
+      artists: (artists || [])
+        .filter((artist) => artist.is_public !== false)
+        .map((artist) => toPublicArtist(artist)),
+    });
   } catch (error) {
     console.error('Error in artists API:', error);
     return NextResponse.json(
@@ -65,21 +70,25 @@ export async function POST(
 ) {
   try {
     const { orgId } = await params;
-    const body = await request.json();
-
-    if (!orgId) {
-      return NextResponse.json(
-        { error: 'Organization ID is required' },
-        { status: 400 }
-      );
+    const access = await requireOrganizationStaff(orgId);
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status });
     }
+    const body = await request.json();
+    const { name, bio, profile_image, skills, mediums, website_url, instagram_handle } = body;
 
     // Create new artist profile
-    const { data: artist, error } = await supabase
+    const { data: artist, error } = await access.db
       .from('artist_profiles')
       .insert({
-        organization_id: orgId,
-        ...body
+        organization_id: access.orgId,
+        name,
+        bio,
+        profile_image,
+        skills,
+        mediums,
+        website_url,
+        instagram_handle,
       })
       .select()
       .single();

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { currentUser } from '@clerk/nextjs'
 import { promises as fs } from 'fs'
 import path from 'path'
+import { requireWorkshopStaff } from '@/lib/security/require-workshop-staff'
 
 export const dynamic = 'force-dynamic';
 
@@ -66,17 +67,11 @@ export async function POST(
   { params }: { params: Promise<{ workshopId: string; chapterSlug: string }> }
 ) {
   try {
-    const user = await currentUser()
-    const userId = user?.id
-    
-    if (!userId) {
-      return NextResponse.json(
-        { error: 'Unauthorized' },
-        { status: 401 }
-      )
-    }
-
     const { workshopId, chapterSlug } = await params
+    const access = await requireWorkshopStaff(workshopId)
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status })
+    }
     const body = await request.json()
 
     if (!workshopId || !chapterSlug) {

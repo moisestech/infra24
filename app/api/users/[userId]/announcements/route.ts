@@ -27,36 +27,35 @@ export async function GET(
 
     const { userId } = await params;
 
-    // Get the requesting user's membership to check permissions
-    const { data: requestingUserMembership } = await supabase
+    const { data: requesterMemberships, error: requesterError } = await supabase
       .from('org_memberships')
       .select('role, org_id')
-      .eq('clerk_user_id', userId)
-      .single();
+      .eq('clerk_user_id', currentUserId)
+      .eq('is_active', true);
 
-    if (!requestingUserMembership) {
-      return NextResponse.json({ error: 'User membership not found' }, { status: 404 });
+    if (requesterError) {
+      return NextResponse.json({ error: 'Authorization unavailable' }, { status: 503 });
     }
 
-    // Get the target user's membership
     const { data: targetUserMembership, error: userError } = await supabase
       .from('org_memberships')
       .select('id, org_id')
       .eq('clerk_user_id', userId)
-      .single();
+      .eq('is_active', true)
+      .limit(1)
+      .maybeSingle();
 
     if (userError || !targetUserMembership) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
-    // Check permissions:
-    // - Super admins can see any user's announcements
-    // - Org admins can see announcements from users in their organization
-    // - Users can see their own announcements
-    const canAccess = 
-      requestingUserMembership.role === 'super_admin' ||
-      (requestingUserMembership.role === 'org_admin' && requestingUserMembership.org_id === targetUserMembership.org_id) ||
-      currentUserId === userId;
+    const staffRoles = ['org_admin', 'super_admin', 'moderator', 'admin', 'manager', 'owner'];
+    const canAccess =
+      currentUserId === userId ||
+      (requesterMemberships || []).some((membership) => membership.role === 'super_admin') ||
+      (requesterMemberships || []).some(
+        (membership) => staffRoles.includes(membership.role) && membership.org_id === targetUserMembership.org_id
+      );
 
     if (!canAccess) {
       return NextResponse.json({ error: 'Access denied' }, { status: 403 });

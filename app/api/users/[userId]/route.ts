@@ -1,19 +1,35 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
-import { createClient } from '@supabase/supabase-js';
+import { getSupabaseAdmin } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  {
-    auth: {
-      autoRefreshToken: false,
-      persistSession: false
-    }
-  }
-);
+const STAFF_ROLES = ['org_admin', 'super_admin', 'moderator', 'admin', 'manager', 'owner'];
+
+async function membershipsFor(clerkUserId: string) {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from('org_memberships')
+    .select('role, org_id, is_active')
+    .eq('clerk_user_id', clerkUserId)
+    .eq('is_active', true);
+  if (error) return { error, memberships: [] as Array<{ role: string; org_id: string }> };
+  return { error: null, memberships: data || [] };
+}
+
+function canAccessTarget(
+  currentUserId: string,
+  targetUserId: string,
+  requesterMemberships: Array<{ role: string; org_id: string }>,
+  targetMemberships: Array<{ role: string; org_id: string }>
+) {
+  if (currentUserId === targetUserId) return true;
+  if (requesterMemberships.some((membership) => membership.role === 'super_admin')) return true;
+  const targetOrgs = new Set(targetMemberships.map((membership) => membership.org_id));
+  return requesterMemberships.some(
+    (membership) => STAFF_ROLES.includes(membership.role) && targetOrgs.has(membership.org_id)
+  );
+}
 
 export async function GET(
   request: NextRequest,
@@ -26,19 +42,12 @@ export async function GET(
     }
 
     const { userId } = await params;
-
-    // Get the requesting user's membership to check permissions
-    const { data: requestingUserMembership } = await supabase
-      .from('org_memberships')
-      .select('role, org_id')
-      .eq('clerk_user_id', userId)
-      .single();
-
-    if (!requestingUserMembership) {
-      return NextResponse.json({ error: 'User membership not found' }, { status: 404 });
+    const requester = await membershipsFor(currentUserId);
+    if (requester.error) {
+      return NextResponse.json({ error: 'Authorization unavailable' }, { status: 503 });
     }
 
-    // Get the target user's membership
+    const supabase = getSupabaseAdmin();
     const { data: targetUserMembership, error: userError } = await supabase
       .from('org_memberships')
       .select(`
@@ -54,29 +63,26 @@ export async function GET(
         )
       `)
       .eq('clerk_user_id', userId)
-      .single();
+      .eq('is_active', true)
+      .limit(1)
+      .maybeSingle();
 
     if (userError || !targetUserMembership) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
-    // Check permissions:
-    // - Super admins can see any user
-    // - Org admins can see users in their organization
-    // - Users can see their own profile
-    const canAccess = 
-      requestingUserMembership.role === 'super_admin' ||
-      (requestingUserMembership.role === 'org_admin' && requestingUserMembership.org_id === targetUserMembership.org_id) ||
-      currentUserId === userId;
+    const target = await membershipsFor(userId);
+    if (target.error) {
+      return NextResponse.json({ error: 'Authorization unavailable' }, { status: 503 });
+    }
 
-    if (!canAccess) {
+    if (!canAccessTarget(currentUserId, userId, requester.memberships, target.memberships)) {
       return NextResponse.json({ error: 'Access denied' }, { status: 403 });
     }
 
     return NextResponse.json({
       user: targetUserMembership
     });
-
   } catch (error) {
     console.error('Error in user profile API:', error);
     return NextResponse.json(
@@ -98,44 +104,41 @@ export async function PATCH(
 
     const { userId } = await params;
     const updates = await request.json();
-
-    // Get the requesting user's membership to check permissions
-    const { data: requestingUserMembership } = await supabase
-      .from('org_memberships')
-      .select('role, org_id')
-      .eq('clerk_user_id', currentUserId)
-      .single();
-
-    if (!requestingUserMembership) {
-      return NextResponse.json({ error: 'User membership not found' }, { status: 404 });
+    const role = updates?.role;
+    if (typeof role !== 'string' || !role) {
+      return NextResponse.json({ error: 'Role is required' }, { status: 400 });
     }
 
-    // Only super admins and org admins can update user roles
-    if (!['super_admin', 'org_admin'].includes(requestingUserMembership.role)) {
-      return NextResponse.json({ error: 'Access denied' }, { status: 403 });
+    const requester = await membershipsFor(currentUserId);
+    if (requester.error) {
+      return NextResponse.json({ error: 'Authorization unavailable' }, { status: 503 });
     }
 
-    // Get the target user's membership
+    const supabase = getSupabaseAdmin();
     const { data: targetUserMembership, error: userError } = await supabase
       .from('org_memberships')
       .select('id, org_id, role')
       .eq('clerk_user_id', userId)
-      .single();
+      .eq('is_active', true)
+      .limit(1)
+      .maybeSingle();
 
     if (userError || !targetUserMembership) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
-    // Org admins can only update users in their organization
-    if (requestingUserMembership.role === 'org_admin' && requestingUserMembership.org_id !== targetUserMembership.org_id) {
+    const isSuperAdmin = requester.memberships.some((membership) => membership.role === 'super_admin');
+    const isOrgAdmin = requester.memberships.some(
+      (membership) => ['org_admin', 'admin', 'owner'].includes(membership.role) && membership.org_id === targetUserMembership.org_id
+    );
+    if (!isSuperAdmin && !isOrgAdmin) {
       return NextResponse.json({ error: 'Access denied' }, { status: 403 });
     }
 
-    // Update the user membership
     const { data: updatedMembership, error: updateError } = await supabase
       .from('org_memberships')
-      .update(updates)
-      .eq('clerk_user_id', userId)
+      .update({ role })
+      .eq('id', targetUserMembership.id)
       .select(`
         id,
         clerk_user_id,
@@ -158,7 +161,6 @@ export async function PATCH(
     return NextResponse.json({
       user: updatedMembership
     });
-
   } catch (error) {
     console.error('Error in user update API:', error);
     return NextResponse.json(
