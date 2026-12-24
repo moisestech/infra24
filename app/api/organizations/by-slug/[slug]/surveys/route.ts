@@ -1,71 +1,78 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { auth } from '@clerk/nextjs/server'
 import { createClient } from '@/lib/supabase/server'
 import { optionalOrganizationStaff } from '@/lib/security/optional-organization-staff'
 
 export const dynamic = 'force-dynamic';
+
+function toCatalogSurvey(row: Record<string, unknown>) {
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    status: row.is_active === false ? 'inactive' : 'active',
+    is_public: row.is_public === true,
+    requires_authentication: row.requires_authentication === true,
+    survey_schema: row.form_schema || {},
+    settings: row.submission_settings || {},
+    category: row.category || null,
+    type: row.type || 'survey',
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  }
+}
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ slug: string }> }
 ) {
   try {
-    console.log('🔍 API Route: /api/organizations/by-slug/[slug]/surveys - Starting request')
-    
     const { slug } = await params
-    console.log('📍 Requested slug:', slug)
+    if (!slug) {
+      return NextResponse.json({ error: 'Organization slug is required' }, { status: 400 })
+    }
 
-    // Get the organization by slug
     const supabase = createClient()
 
     const { data: organization, error: orgError } = await supabase
       .from('organizations')
       .select('id, name, slug')
       .eq('slug', slug)
-      .single()
+      .maybeSingle()
 
-    if (orgError || !organization) {
-      console.log('❌ Organization not found:', orgError)
+    if (orgError) {
+      console.error('Error loading organization for surveys:', orgError)
+      return NextResponse.json({ error: 'Failed to fetch surveys' }, { status: 500 })
+    }
+
+    if (!organization) {
       return NextResponse.json({ error: 'Organization not found' }, { status: 404 })
     }
 
-    console.log('🏢 Found organization:', organization.name)
-
-    // Get surveys for this organization with template data
     const { data: surveys, error: surveysError } = await supabase
-      .from('surveys')
+      .from('submission_forms')
       .select(`
         id,
         title,
         description,
-        status,
-        is_anonymous,
+        type,
+        category,
+        form_schema,
+        submission_settings,
         is_public,
         requires_authentication,
-        allowed_roles,
-        opens_at,
-        closes_at,
-        survey_schema,
-        settings,
-        template_id,
-        survey_templates (
-          id,
-          name,
-          template_schema
-        ),
+        is_active,
         created_at,
         updated_at
       `)
-      .eq('organization_id', organization.id)
-      .eq('status', 'active')
+      .eq('org_id', organization.id)
+      .eq('type', 'survey')
+      .eq('is_active', true)
       .order('created_at', { ascending: false })
 
     if (surveysError) {
-      console.error('❌ Error fetching surveys:', surveysError)
+      console.error('Error fetching surveys:', surveysError)
       return NextResponse.json({ error: 'Failed to fetch surveys' }, { status: 500 })
     }
-
-    console.log('📋 Found surveys:', surveys?.length || 0)
 
     const staff = await optionalOrganizationStaff(organization.id)
     const visible = staff.ok
@@ -78,7 +85,7 @@ export async function GET(
         name: organization.name,
         slug: organization.slug
       },
-      surveys: visible
+      surveys: visible.map((survey) => toCatalogSurvey(survey as Record<string, unknown>))
     })
 
   } catch (error) {

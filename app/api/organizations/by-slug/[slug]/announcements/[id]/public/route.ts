@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { PUBLIC_ANNOUNCEMENT_SELECT, toPublicAnnouncement } from '@/lib/security/public-announcement';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,51 +21,45 @@ export async function GET(
 ) {
   try {
     const { slug, id } = await params;
+    if (!slug || !id) {
+      return NextResponse.json({ error: 'Organization slug and announcement ID are required' }, { status: 400 });
+    }
 
-    // First, get the organization by slug
     const { data: organization, error: orgError } = await supabase
       .from('organizations')
       .select('id, name, slug')
       .eq('slug', slug)
-      .single();
+      .maybeSingle();
 
-    if (orgError || !organization) {
+    if (orgError) {
+      console.error('Error loading organization for public announcement:', orgError);
+      return NextResponse.json({ error: 'Failed to fetch announcement' }, { status: 500 });
+    }
+
+    if (!organization) {
       return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
     }
 
-    // Get the specific public announcement
     const { data: announcement, error } = await supabase
       .from('announcements')
-      .select(`
-        id,
-        title,
-        content,
-        type,
-        priority,
-        visibility,
-        start_date,
-        end_date,
-        location,
-        key_people,
-        metadata,
-        is_active,
-        created_at,
-        updated_at,
-        created_by,
-        updated_by
-      `)
+      .select(PUBLIC_ANNOUNCEMENT_SELECT)
       .eq('id', id)
-      .eq('organization_id', organization.id)
-      .in('visibility', ['public'])
-      .eq('is_active', true)
-      .single();
+      .eq('org_id', organization.id)
+      .is('deleted_at', null)
+      .in('visibility', ['public', 'both'])
+      .maybeSingle();
 
-    if (error || !announcement) {
+    if (error) {
+      console.error('Error fetching public announcement:', error);
+      return NextResponse.json({ error: 'Failed to fetch announcement' }, { status: 500 });
+    }
+
+    if (!announcement) {
       return NextResponse.json({ error: 'Announcement not found or not publicly accessible' }, { status: 404 });
     }
 
     return NextResponse.json({
-      announcement,
+      announcement: toPublicAnnouncement(announcement),
       organization
     });
 

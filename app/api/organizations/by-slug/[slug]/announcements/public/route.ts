@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { enrichAnnouncementsPeople } from '@/lib/enrich-people-data';
+import { PUBLIC_ANNOUNCEMENT_SELECT, toPublicAnnouncement } from '@/lib/security/public-announcement';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,76 +22,43 @@ export async function GET(
 ) {
   try {
     const { slug } = await params;
-    console.log('🌐 Public announcements API - fetching for slug:', slug);
+    if (!slug) {
+      return NextResponse.json({ error: 'Organization slug is required' }, { status: 400 });
+    }
 
-    // First, get the organization by slug
     const { data: organization, error: orgError } = await supabase
       .from('organizations')
       .select('id, name, slug')
       .eq('slug', slug)
-      .single();
+      .maybeSingle();
 
-    if (orgError || !organization) {
-      console.log('🌐 Organization not found for slug:', slug, 'Error:', orgError);
+    if (orgError) {
+      console.error('Error loading organization for public announcements:', orgError);
+      return NextResponse.json({ error: 'Failed to fetch announcements' }, { status: 500 });
+    }
+
+    if (!organization) {
       return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
     }
 
-    console.log('🌐 Found organization:', organization);
-
-    // Get public announcements for this organization
-    // Include both old schema (content, organization_id) and new schema (body, org_id) fields
     const { data: announcements, error } = await supabase
       .from('announcements')
-      .select(`
-        id,
-        title,
-        content,
-        body,
-        type,
-        sub_type,
-        priority,
-        visibility,
-        start_date,
-        end_date,
-        starts_at,
-        ends_at,
-        scheduled_at,
-        expires_at,
-        location,
-        key_people,
-        people,
-        external_orgs,
-        metadata,
-        is_active,
-        status,
-        tags,
-        primary_link,
-        qr_destination_url,
-        additional_info,
-        created_at,
-        updated_at,
-        created_by,
-        updated_by,
-        author_clerk_id,
-        image_url,
-        image_layout
-      `)
-      .or(`organization_id.eq.${organization.id},org_id.eq.${organization.id}`)
+      .select(PUBLIC_ANNOUNCEMENT_SELECT)
+      .eq('org_id', organization.id)
+      .is('deleted_at', null)
       .in('visibility', ['public', 'both'])
-      .eq('is_active', true)
       .order('created_at', { ascending: false });
 
     if (error) {
-      console.error('🌐 Error fetching public announcements:', error);
+      console.error('Error fetching public announcements:', error);
       return NextResponse.json(
         { error: 'Failed to fetch announcements' },
         { status: 500 }
       );
     }
 
-    console.log('🌐 Successfully fetched public announcements:', announcements?.length || 0, 'announcements');
-
-    const enrichedAnnouncements = await enrichAnnouncementsPeople(announcements || [], organization);
+    const publicAnnouncements = (announcements || []).map((announcement) => toPublicAnnouncement(announcement));
+    const enrichedAnnouncements = await enrichAnnouncementsPeople(publicAnnouncements, organization);
 
     return NextResponse.json({
       announcements: enrichedAnnouncements,
@@ -105,4 +73,3 @@ export async function GET(
     );
   }
 }
-

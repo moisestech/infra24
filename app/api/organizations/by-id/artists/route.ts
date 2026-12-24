@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { requireOrganizationStaff } from '@/lib/security/require-organization-staff';
+import { organizationIdFromRequest } from '@/lib/security/organization-id-from-request';
 import { toPublicArtist } from '@/lib/security/public-artist';
 
 export const dynamic = 'force-dynamic';
@@ -12,10 +13,10 @@ const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: Promise<{ orgId: string }> }
+  context: { params?: Promise<{ orgId: string }> | { orgId: string } } = {}
 ) {
   try {
-    const { orgId } = await params;
+    const orgId = await organizationIdFromRequest(request, context);
 
     if (!orgId) {
       return NextResponse.json(
@@ -66,10 +67,10 @@ export async function GET(
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: Promise<{ orgId: string }> }
+  context: { params?: Promise<{ orgId: string }> | { orgId: string } } = {}
 ) {
   try {
-    const { orgId } = await params;
+    const orgId = await organizationIdFromRequest(request, context);
     const access = await requireOrganizationStaff(orgId);
     if (!access.ok) {
       return NextResponse.json({ error: access.error }, { status: access.status });
