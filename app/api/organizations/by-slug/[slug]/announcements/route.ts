@@ -3,6 +3,7 @@ import { auth } from '@clerk/nextjs/server';
 import { createClient } from '@supabase/supabase-js';
 import { getValidatedAnnouncementRedirectTarget } from '@/lib/announcements/scan-target';
 import { enrichAnnouncementsPeople } from '@/lib/enrich-people-data';
+import { optionalOrganizationStaff } from '@/lib/security/optional-organization-staff';
 
 export const dynamic = 'force-dynamic';
 
@@ -84,33 +85,9 @@ export async function GET(
       .or(`organization_id.eq.${organization.id},org_id.eq.${organization.id}`)
       .order('created_at', { ascending: false });
 
-    // If no user is authenticated, only show active announcements
-    if (!userId) {
-      query = query.eq('is_active', true);
-    } else {
-      // Check if user has access to this organization
-      const { data: userMembership } = await supabase
-        .from('org_memberships')
-        .select('role, org_id')
-        .eq('clerk_user_id', userId)
-        .single();
-
-      if (userMembership) {
-        console.log('👥 Found user membership:', userMembership);
-        
-        // Super admins can see all organizations, others can only see their own
-        if (userMembership.role !== 'super_admin' && userMembership.org_id !== organization.id) {
-          return NextResponse.json({ error: 'Access denied' }, { status: 403 });
-        }
-
-        // If user is not an admin, only show active announcements
-        if (!['super_admin', 'org_admin', 'moderator'].includes(userMembership.role)) {
-          query = query.eq('is_active', true);
-        }
-      } else {
-        // No membership found, only show active announcements
-        query = query.eq('is_active', true);
-      }
+    const staff = await optionalOrganizationStaff(organization.id);
+    if (!staff.ok) {
+      query = query.eq('is_active', true).in('visibility', ['public', 'both']);
     }
 
     const { data: announcements, error: announcementsError } = await query;
@@ -122,7 +99,14 @@ export async function GET(
 
     console.log('📢 Successfully fetched announcements:', announcements?.length || 0, 'announcements');
 
-    const enrichedAnnouncements = await enrichAnnouncementsPeople(announcements || [], organization);
+    const visibleAnnouncements = staff.ok
+      ? (announcements || [])
+      : (announcements || []).map((announcement) => {
+          const { author_clerk_id, created_by, updated_by, ...safe } = announcement as Record<string, unknown>;
+          return safe;
+        });
+
+    const enrichedAnnouncements = await enrichAnnouncementsPeople(visibleAnnouncements, organization);
 
     return NextResponse.json({
       announcements: enrichedAnnouncements,
