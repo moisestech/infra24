@@ -9,7 +9,7 @@ Recorded before the reporting code, against the operations candidate that was al
 - Repository worktree: `/Users/moisessanabria/Documents/website/infra24-ops-pilot`
 - Branch base: `local/ops-06e-pilot` at `ec5cf8133e788b84a5783c0144b0b8c9d7fa7e21`
 - Implementation branch: `local/ops-08-client-reports`
-- App: Next.js 14.2.25, Clerk `@clerk/nextjs` 7.10.10, dev server `http://localhost:3012`
+- App: Next.js 14.2.25, Clerk `@clerk/nextjs` 4.29.3, dev server `http://localhost:3012`
 - `OPS_DATABASE_URL` gate in `lib/ops/local-store.mjs`: outside production the only accepted URL is `postgresql://ops_runtime@127.0.0.1:55434/dcc_ops_schema_test`. The username `postgres` is rejected. Preview is refused. The hosted hosts `aws-1-us-east-2.pooler.supabase.com` and `db.gpprdwgyllgintrxekzg.supabase.co` are recognized only when `VERCEL_ENV=production`.
 - Disposable database target for local proof: `dcc_ops_schema_test` on `127.0.0.1:55434` as `ops_runtime`. Hosted SQL is not applied.
 - `vercel.json` `ignoreCommand` exits 0 only for `local/dminti-ops-consolidation`. On Vercel, exit 0 skips the build and exit 1 proceeds, so a push of this branch would build. Do not push.
