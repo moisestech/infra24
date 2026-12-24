@@ -137,6 +137,8 @@ export function SurveyForm({ survey, organization }: SurveyFormProps) {
     try {
       const response = await fetch('/api/surveys/submit', {
         method: 'POST',
+        redirect: 'manual',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           surveyId: survey.id,
@@ -149,6 +151,26 @@ export function SurveyForm({ survey, organization }: SurveyFormProps) {
           }
         })
       })
+
+      const contentType = response.headers.get('content-type') || ''
+      const isJson = contentType.toLowerCase().includes('application/json')
+      const isAuthRedirect =
+        response.type === 'opaqueredirect' ||
+        response.redirected ||
+        response.status === 401 ||
+        (response.status >= 300 && response.status < 400)
+
+      if (isAuthRedirect) {
+        toast.dismiss(loadingToast)
+        toast.error('Please sign in to submit this survey.')
+        return
+      }
+
+      if (!isJson) {
+        toast.dismiss(loadingToast)
+        toast.error('Failed to submit survey. Please try again.')
+        return
+      }
 
       if (response.ok) {
         toast.dismiss(loadingToast)
