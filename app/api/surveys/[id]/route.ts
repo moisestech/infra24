@@ -99,7 +99,7 @@ export async function PUT(
       .from('org_memberships')
       .select('role')
       .eq('org_id', currentSurvey.organization_id)
-      .eq('user_id', userId)
+      .eq('clerk_user_id', userId)
       .single();
 
     if (!membership || !['admin', 'manager'].includes(membership.role)) {
@@ -187,7 +187,7 @@ export async function DELETE(
       .from('org_memberships')
       .select('role')
       .eq('org_id', currentSurvey.organization_id)
-      .eq('user_id', userId)
+      .eq('clerk_user_id', userId)
       .single();
 
     if (!membership || membership.role !== 'admin') {
