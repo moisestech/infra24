@@ -121,6 +121,12 @@ export async function POST(
       respondentRole
     } = body;
 
+    // Non-staff survey submit stays Clerk-authenticated during the freeze.
+    // Invitation tokens cannot substitute for a signed-in session.
+    if (!userId) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+
     if (!responses) {
       return NextResponse.json({ error: 'Responses are required' }, { status: 400 });
     }
@@ -180,7 +186,7 @@ export async function POST(
     }
 
     // Check authentication requirements
-    if (survey.requires_authentication && !userId) {
+    if (!userId) {
       return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     }
 
