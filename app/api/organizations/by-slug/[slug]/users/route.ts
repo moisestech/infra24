@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
 import { createClient } from '@supabase/supabase-js';
+import { requireOrganizationStaff } from '@/lib/security/require-organization-staff';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,11 +20,6 @@ export async function GET(
   { params }: { params: Promise<{ slug: string }> }
 ) {
   try {
-    const { userId } = await auth();
-    if (!userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
     const { slug } = await params;
 
     // Get organization by slug
@@ -38,16 +33,9 @@ export async function GET(
       return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
     }
 
-    // Get user's membership to check access
-    const { data: userMembership, error: membershipError } = await supabase
-      .from('org_memberships')
-      .select('role, org_id')
-      .eq('clerk_user_id', userId)
-      .eq('org_id', organization.id)
-      .single();
-
-    if (membershipError || !userMembership) {
-      return NextResponse.json({ error: 'Access denied' }, { status: 403 });
+    const access = await requireOrganizationStaff(organization.id);
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status });
     }
 
     // Get all memberships for this organization

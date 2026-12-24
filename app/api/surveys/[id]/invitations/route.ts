@@ -40,7 +40,7 @@ export async function GET(
       .from('org_memberships')
       .select('role')
       .eq('org_id', survey.organization_id)
-      .eq('user_id', userId)
+      .eq('clerk_user_id', userId)
       .single();
 
     if (!membership || !['admin', 'manager'].includes(membership.role)) {
@@ -129,7 +129,7 @@ export async function POST(
       .from('org_memberships')
       .select('role')
       .eq('org_id', survey.organization_id)
-      .eq('user_id', userId)
+      .eq('clerk_user_id', userId)
       .single();
 
     if (!membership || !['admin', 'manager'].includes(membership.role)) {

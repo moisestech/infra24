@@ -22,19 +22,23 @@ export async function GET() {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    // Get the requesting user's membership to check permissions
-    const { data: requestingUserMembership } = await supabase
+    // Get the requesting user's memberships to check permissions
+    const { data: requestingUserMemberships, error: membershipError } = await supabase
       .from('org_memberships')
       .select('role')
       .eq('clerk_user_id', userId)
-      .single();
+      .eq('is_active', true);
 
-    if (!requestingUserMembership) {
+    if (membershipError) {
+      return NextResponse.json({ error: 'Authorization unavailable' }, { status: 503 });
+    }
+
+    if (!requestingUserMemberships?.length) {
       return NextResponse.json({ error: 'User membership not found' }, { status: 404 });
     }
 
     // Only super admins can see all users
-    if (requestingUserMembership.role !== 'super_admin') {
+    if (!requestingUserMemberships.some((membership) => membership.role === 'super_admin')) {
       return NextResponse.json({ error: 'Access denied' }, { status: 403 });
     }
 

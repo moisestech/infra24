@@ -27,7 +27,7 @@ export async function GET(
       .from('org_memberships')
       .select('role')
       .eq('org_id', orgId)
-      .eq('user_id', userId)
+      .eq('clerk_user_id', userId)
       .single();
 
     if (!membership) {

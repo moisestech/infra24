@@ -41,7 +41,7 @@ export async function GET(request: NextRequest) {
       .from('org_memberships')
       .select('role')
       .eq('org_id', organizationId)
-      .eq('user_id', userId)
+      .eq('clerk_user_id', userId)
       .single();
 
     if (!membership) {
@@ -179,7 +179,7 @@ export async function POST(request: NextRequest) {
       .from('org_memberships')
       .select('role')
       .eq('org_id', finalOrganizationId)
-      .eq('user_id', userId)
+      .eq('clerk_user_id', userId)
       .single();
 
     if (!membership || !['admin', 'manager'].includes(membership.role)) {
