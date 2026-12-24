@@ -15,5 +15,6 @@ export default async function InstitutionalOperationsPage(
   }
 
   const commit = process.env.VERCEL_GIT_COMMIT_SHA || process.env.GIT_COMMIT || OPS_BUILD.commit
-  return <OperationsWorkspace slug={params.slug} commit={commit} />
+  const environment = process.env.VERCEL_ENV || OPS_BUILD.environment
+  return <OperationsWorkspace slug={params.slug} commit={commit} environment={environment} />
 }
