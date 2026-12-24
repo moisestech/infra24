@@ -271,7 +271,7 @@ export function AnnouncementDateDisplay({
       )}
 
       {/* Time if available - only show for non-historical fun facts */}
-      {shouldShowDate && formatTime(eventDate) && (
+      {shouldShowDate && eventDate && formatTime(eventDate) && (
         <div className={cn(
           "text-white/60 font-medium tracking-tight mt-2",
           isCardLayout ? "text-lg md:text-xl xl:text-2xl" : "text-3xl xl:text-5xl 2xl:text-6xl 3xl:text-8xl"
@@ -288,14 +288,14 @@ export function AnnouncementDateDisplay({
             isCardLayout ? "text-base md:text-lg xl:text-xl" : "text-2xl xl:text-4xl 2xl:text-5xl 3xl:text-7xl"
           )}
         >
-          {formatEndDate(eventDate, eventEndDate) && (
+          {eventDate && formatEndDate(eventDate, eventEndDate) && (
             <span>Until {formatEndDate(eventDate, eventEndDate)}</span>
           )}
         </div>
       )}
 
       {/* Date Range if multi-day event */}
-      {shouldShowDate && getDateRange(eventDate, eventEndDate) && (
+      {shouldShowDate && eventDate && eventEndDate && getDateRange(eventDate, eventEndDate) && (
         <div 
           className={cn(
             "text-white/40 font-medium tracking-tight mt-1",

@@ -34,7 +34,7 @@ export type BackOfficeCount = {
   note: string
 }
 
-export type TableReadStatus = 'records' | 'unconfigured' | 'forbidden'
+export type TableReadStatus = 'records' | 'unconfigured' | 'forbidden' | 'missing'
 
 export type BackOfficeOperatorInput = {
   active: boolean

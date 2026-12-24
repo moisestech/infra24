@@ -11,7 +11,7 @@ import { mapSignupToAirtableFields } from '@/lib/dcc/signup/map-to-airtable'
 import type { DccSignupFormInput } from '@/lib/dcc/signup/schema'
 
 /** @deprecated use dccSignupFormSchema */
-export { dccSignupFormSchema as dccIndexSignupSchema }
+export { dccSignupFormSchema as dccIndexSignupSchema } from '@/lib/dcc/signup/schema'
 
 /** @deprecated use DccSignupFormInput */
 export type DccIndexSignupInput = DccSignupFormInput

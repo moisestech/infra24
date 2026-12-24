@@ -22,7 +22,7 @@ export function rehypeExternalLessonLinks() {
       if (Array.isArray(cur)) props.className = [...cur, 'lesson-external-link']
       else if (typeof cur === 'string') props.className = [cur, 'lesson-external-link']
       else props.className = ['lesson-external-link']
-      node.properties = props
+      node.properties = props as Element['properties']
     })
   }
 }

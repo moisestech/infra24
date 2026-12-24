@@ -51,6 +51,7 @@ interface Announcement {
   created_by: string
   updated_by: string
   image_url?: string | null
+  media?: any[]
   image_layout?: string | null
   sub_type?: string | null
   tags?: string[] | null

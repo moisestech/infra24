@@ -80,7 +80,7 @@ function mergeArtistProfileIntoPerson(
 
 function withParticipantDefaults(person: Record<string, unknown>): AnnouncementPerson {
   return {
-    ...(person as AnnouncementPerson),
+    ...(person as unknown as AnnouncementPerson),
     is_member: false,
     relationship_type:
       (person.relationship_type as AnnouncementPerson['relationship_type']) || 'participant',
@@ -170,7 +170,7 @@ export async function loadPeopleEnrichmentContext(
 
   const artistProfileMap = new Map<string, ArtistProfileRow>();
   artistProfiles?.forEach((profile) => {
-    const row = profile as ArtistProfileRow;
+    const row = profile as unknown as ArtistProfileRow;
     if (row.claimed_by_clerk_user_id) {
       artistProfileMap.set(row.claimed_by_clerk_user_id, row);
     }

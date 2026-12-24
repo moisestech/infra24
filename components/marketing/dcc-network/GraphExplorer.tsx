@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { Core, Stylesheet } from 'cytoscape'
+import type { Core, StylesheetJson } from 'cytoscape'
 import { GraphFilterBar } from '@/components/marketing/dcc-network/GraphFilterBar'
 import { GraphNodeCard, GraphNodeTooltip } from '@/components/marketing/dcc-network/GraphNodeCard'
 import type {
@@ -21,7 +21,7 @@ import { cn } from '@/lib/utils'
 
 type TooltipState = { x: number; y: number; node: DccGraphNodeData } | null
 
-const cytoscapeStylesheet: Stylesheet[] = [
+const cytoscapeStylesheet = [
   {
     selector: 'node',
     style: {
@@ -223,7 +223,7 @@ export function GraphExplorer({
       const cy = cytoscape({
         container: hostRef.current,
         elements: cytoscapeElementsFromPayload(payload.elements as Array<{ data: Record<string, unknown> }>) as cytoscape.ElementDefinition[],
-        style: cytoscapeStylesheet,
+        style: cytoscapeStylesheet as StylesheetJson,
         minZoom: 0.2,
         maxZoom: 2.5,
         wheelSensitivity: 0.35,

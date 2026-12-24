@@ -273,6 +273,7 @@ export function getFixtureNetworkContacts(): NetworkContact[] {
       practiceTags: ['Creative Coding', 'AI Art'],
       interestTags: ['DCC Index', 'Workshops'],
       instagram: '@samcreates',
+      organizationAffiliations: [],
       digitalOrientationStatement: 'Builds AI tools for live performance.',
       consentStatus: 'Subscribed',
       dccSignupStatus: 'Signed Up',

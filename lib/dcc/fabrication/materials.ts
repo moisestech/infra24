@@ -29,6 +29,7 @@ export const FABRICATION_MATERIALS: Material[] = [
     color: 'Translucent',
     translucency: 'To be confirmed after resin approval',
     printerCompatibility: ['anycubic-photon-mono-m7-max'],
+    currency: 'USD',
     supplyModeDefault: 'client_supplied',
     pendingConfirmation: true,
     active: false,

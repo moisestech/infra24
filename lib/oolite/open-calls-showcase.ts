@@ -276,6 +276,12 @@ export function buildOpenCallEventCards(
     summary: o.description,
     ctaLabel: 'Apply',
     ctaUrl: o.applyUrl,
+    recordKind: 'opportunity',
+    source: 'cms_story',
+    sourceRecordId: o.key,
+    bookable: false,
+    allowPublicActions: true,
+    publicSafe: true,
   }))
 }
 

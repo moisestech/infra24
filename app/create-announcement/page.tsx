@@ -27,6 +27,7 @@ const subTypeOptions: Record<AnnouncementType, AnnouncementSubType[]> = {
   attention_public: ["general"],
   fun_fact: ["general"],
   promotion: ["general"],
+  cinematic: ["general"],
   gala_announcement: ["general"],
 };
 

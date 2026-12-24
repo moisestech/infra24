@@ -1,4 +1,4 @@
-import type { GlossaryTerm } from './types'
+import type { GlossaryTerm, GlossaryTermType } from './types'
 
 /**
  * Master course glossary (A–Z). Pedagogical chapter pointers use `usedInChapters`
@@ -8,7 +8,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'anti-interface',
     term: 'Anti-interface',
-    type: 'art-term',
+    type: 'art-term' as GlossaryTermType,
     shortDefinition: 'An interface that resists clarity, ease, or predictability on purpose.',
     related: ['interface', 'glitch'],
     usedInChapters: [4],
@@ -16,7 +16,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'appropriation',
     term: 'Appropriation',
-    type: 'art-term',
+    type: 'art-term' as GlossaryTermType,
     shortDefinition: 'Reusing existing cultural material in a deliberate artistic context.',
     related: ['remix', 'internet-vernacular'],
     usedInChapters: [6],
@@ -24,14 +24,14 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'artifact',
     term: 'Artifact',
-    type: 'course-term',
+    type: 'course-term' as GlossaryTermType,
     shortDefinition: 'A concrete output made during class, such as a webpage, prompt, linked story, or final site.',
     usedInChapters: [0, 11],
   },
   {
     slug: 'avatar',
     term: 'Avatar',
-    type: 'art-term',
+    type: 'art-term' as GlossaryTermType,
     shortDefinition: 'A digital persona or virtual identity that may or may not point back to a stable offline self.',
     related: ['networked-self'],
     usedInChapters: [7],
@@ -39,7 +39,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'branch',
     term: 'Branch',
-    type: 'coding-term',
+    type: 'coding-term' as GlossaryTermType,
     shortDefinition: 'A separate version of a project used to test changes without altering the main version.',
     related: ['versioning', 'repository'],
     usedInChapters: [0, 9],
@@ -47,7 +47,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'browser',
     term: 'Browser',
-    type: 'browser-term',
+    type: 'browser-term' as GlossaryTermType,
     shortDefinition: 'The software environment where webpages are viewed and experienced.',
     related: ['browser-as-medium', 'viewport'],
     usedInChapters: [2],
@@ -55,7 +55,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'browser-as-medium',
     term: 'Browser as medium',
-    type: 'course-term',
+    type: 'course-term' as GlossaryTermType,
     shortDefinition:
       'The idea that the browser is not just a container for content, but part of the artwork’s structure and meaning.',
     related: ['net-art', 'viewport', 'page-as-space'],
@@ -64,28 +64,28 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'canon',
     term: 'Canon',
-    type: 'art-term',
+    type: 'art-term' as GlossaryTermType,
     shortDefinition: 'A recognized set of artists, works, and references that help define a field.',
     usedInChapters: [1],
   },
   {
     slug: 'claude',
     term: 'Claude',
-    type: 'platform-tool',
+    type: 'platform-tool' as GlossaryTermType,
     shortDefinition: 'An AI assistant useful for planning, explanation, writing, and creative coding support.',
     usedInChapters: [0],
   },
   {
     slug: 'codex',
     term: 'Codex',
-    type: 'platform-tool',
+    type: 'platform-tool' as GlossaryTermType,
     shortDefinition: 'An AI coding agent or coding assistant workflow used for writing, editing, and reviewing code.',
     usedInChapters: [0],
   },
   {
     slug: 'codepen',
     term: 'CodePen',
-    type: 'platform-tool',
+    type: 'platform-tool' as GlossaryTermType,
     shortDefinition: 'A browser-based environment for quickly building and previewing HTML, CSS, and JavaScript experiments.',
     related: ['frontend'],
     usedInChapters: [0, 10],
@@ -94,7 +94,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'commit',
     term: 'Commit',
-    type: 'coding-term',
+    type: 'coding-term' as GlossaryTermType,
     shortDefinition: 'A saved checkpoint in a project’s version history.',
     related: ['repository', 'versioning'],
     usedInChapters: [0, 9],
@@ -103,7 +103,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'clone',
     term: 'Clone',
-    type: 'coding-term',
+    type: 'coding-term' as GlossaryTermType,
     shortDefinition: 'To copy a repository from a remote (such as GitHub) to your local machine so you can edit files and commit changes.',
     related: ['repository', 'commit', 'branch'],
     usedInChapters: [0],
@@ -112,7 +112,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'context-window',
     term: 'Context window',
-    type: 'course-term',
+    type: 'course-term' as GlossaryTermType,
     shortDefinition:
       'How much surrounding text or code an AI model can consider at once; it shapes what you should paste or point the tool at.',
     related: ['prompt', 'vibecoding'],
@@ -121,7 +121,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'cursor-ide',
     term: 'Cursor',
-    type: 'platform-tool',
+    type: 'platform-tool' as GlossaryTermType,
     shortDefinition: 'An AI-first coding editor that helps explain, edit, and navigate codebases.',
     related: ['vscode', 'codex'],
     usedInChapters: [0],
@@ -129,7 +129,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'deploy',
     term: 'Deploy',
-    type: 'coding-term',
+    type: 'coding-term' as GlossaryTermType,
     shortDefinition: 'To make a site or application live on the web.',
     related: ['publishing', 'github-pages'],
     usedInChapters: [9, 11],
@@ -137,7 +137,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'digital-trace',
     term: 'Digital trace',
-    type: 'course-term',
+    type: 'course-term' as GlossaryTermType,
     shortDefinition: 'The residue of online activity left behind by platforms, devices, and media.',
     related: ['networked-self', 'feed'],
     usedInChapters: [7],
@@ -145,7 +145,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'documentation',
     term: 'Documentation',
-    type: 'art-term',
+    type: 'art-term' as GlossaryTermType,
     shortDefinition: 'Evidence of a work, such as screenshots, recordings, descriptions, or installation views.',
     related: ['liveness', 'publishing'],
     usedInChapters: [9, 11],
@@ -153,7 +153,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'feed',
     term: 'Feed',
-    type: 'browser-term',
+    type: 'browser-term' as GlossaryTermType,
     shortDefinition: 'A continuously updating stream of platform content.',
     related: ['platform-aesthetics', 'internet-vernacular'],
     usedInChapters: [6],
@@ -161,7 +161,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'frontend',
     term: 'Frontend',
-    type: 'coding-term',
+    type: 'coding-term' as GlossaryTermType,
     shortDefinition: 'The visible layer of a project that users see and interact with.',
     related: ['browser', 'react'],
     usedInChapters: [0, 2],
@@ -169,7 +169,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'github',
     term: 'GitHub',
-    type: 'platform-tool',
+    type: 'platform-tool' as GlossaryTermType,
     shortDefinition: 'A platform for storing projects, version history, and repositories.',
     related: ['repository', 'github-pages'],
     usedInChapters: [0, 9],
@@ -178,7 +178,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'github-pages',
     term: 'GitHub Pages',
-    type: 'platform-tool',
+    type: 'platform-tool' as GlossaryTermType,
     shortDefinition: 'A static hosting workflow that publishes websites directly from a repository.',
     related: ['deploy', 'publishing'],
     usedInChapters: [0, 9, 11],
@@ -187,7 +187,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'glitch',
     term: 'Glitch',
-    type: 'art-term',
+    type: 'art-term' as GlossaryTermType,
     shortDefinition: 'A break, distortion, instability, or misbehavior that can become expressive artistic material.',
     related: ['anti-interface', 'legibility'],
     usedInChapters: [4],
@@ -195,7 +195,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'hover',
     term: 'Hover',
-    type: 'browser-term',
+    type: 'browser-term' as GlossaryTermType,
     shortDefinition: 'A state change triggered when a pointer moves over an element.',
     related: ['interaction', 'responsive-behavior'],
     usedInChapters: [5, 10],
@@ -204,7 +204,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'hypertext',
     term: 'Hypertext',
-    type: 'art-term',
+    type: 'art-term' as GlossaryTermType,
     shortDefinition: 'Writing or structure that unfolds through links, jumps, fragments, or branching paths.',
     related: ['link-as-structure', 'net-art', 'fragment', 'nonlinear-narrative'],
     usedInChapters: [3],
@@ -212,7 +212,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'fragment',
     term: 'Fragment',
-    type: 'art-term',
+    type: 'art-term' as GlossaryTermType,
     shortDefinition: 'A small piece of text, image, or page division that carries meaning through what it withholds or suggests.',
     related: ['hypertext', 'link-as-structure'],
     usedInChapters: [3],
@@ -220,7 +220,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'nonlinear-narrative',
     term: 'Nonlinear narrative',
-    type: 'art-term',
+    type: 'art-term' as GlossaryTermType,
     shortDefinition: 'A story structure where sequence is not fixed; the viewer’s path through pages or frames shapes the experience.',
     related: ['hypertext', 'link-as-structure'],
     usedInChapters: [3],
@@ -228,7 +228,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'ide',
     term: 'IDE',
-    type: 'coding-term',
+    type: 'coding-term' as GlossaryTermType,
     shortDefinition: 'A digital workspace where you open files, edit code, inspect folders, and work on projects.',
     related: ['vscode', 'cursor-ide'],
     usedInChapters: [0],
@@ -236,7 +236,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'interaction',
     term: 'Interaction',
-    type: 'course-term',
+    type: 'course-term' as GlossaryTermType,
     shortDefinition: 'A meaningful change triggered by viewer action.',
     related: ['interface', 'hover'],
     usedInChapters: [5, 10],
@@ -244,7 +244,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'infrastructure',
     term: 'Infrastructure',
-    type: 'course-term',
+    type: 'course-term' as GlossaryTermType,
     shortDefinition:
       'The channels, hosts, permissions, and institutions that let information move—and shape who can access it.',
     related: ['system', 'systems-as-subject', 'publishing'],
@@ -253,7 +253,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'interface',
     term: 'Interface',
-    type: 'browser-term',
+    type: 'browser-term' as GlossaryTermType,
     shortDefinition: 'The visible system of interaction between a person and a digital environment.',
     related: ['anti-interface', 'legibility'],
     usedInChapters: [4, 5],
@@ -261,7 +261,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'legibility',
     term: 'Legibility',
-    type: 'course-term',
+    type: 'course-term' as GlossaryTermType,
     shortDefinition: 'How easily a viewer can parse structure, hierarchy, and meaning on a surface.',
     related: ['interface', 'anti-interface', 'glitch'],
     usedInChapters: [4],
@@ -269,7 +269,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'internet-vernacular',
     term: 'Internet vernacular',
-    type: 'course-term',
+    type: 'course-term' as GlossaryTermType,
     shortDefinition: 'The informal visual and behavioral language of everyday online life.',
     related: ['remix', 'platform-aesthetics', 'net-art'],
     usedInChapters: [6],
@@ -277,7 +277,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'liveness',
     term: 'Liveness',
-    type: 'course-term',
+    type: 'course-term' as GlossaryTermType,
     shortDefinition: 'The condition of a work existing as an active web encounter rather than only as documentation.',
     related: ['net-art', 'publishing'],
     usedInChapters: [1, 9],
@@ -285,7 +285,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'link-as-structure',
     term: 'Link as structure',
-    type: 'course-term',
+    type: 'course-term' as GlossaryTermType,
     shortDefinition: 'The idea that hyperlinks do more than navigate; they shape sequence, pacing, and meaning.',
     related: ['hypertext'],
     usedInChapters: [3],
@@ -293,7 +293,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'motion',
     term: 'Motion',
-    type: 'art-term',
+    type: 'art-term' as GlossaryTermType,
     shortDefinition: 'Visual change over time.',
     related: ['interaction', 'liveness'],
     usedInChapters: [5],
@@ -301,7 +301,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'net-art',
     term: 'Net art',
-    type: 'art-term',
+    type: 'art-term' as GlossaryTermType,
     shortDefinition: 'Art made for, through, or with the internet and its structures.',
     related: ['browser-as-medium', 'liveness'],
     usedInChapters: [1],
@@ -309,7 +309,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'networked-self',
     term: 'Networked self',
-    type: 'course-term',
+    type: 'course-term' as GlossaryTermType,
     shortDefinition: 'A self that exists through platforms, devices, interactions, and digital traces.',
     related: ['avatar', 'digital-trace'],
     usedInChapters: [7, 8],
@@ -317,7 +317,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'page-as-space',
     term: 'Page as space',
-    type: 'course-term',
+    type: 'course-term' as GlossaryTermType,
     shortDefinition: 'The idea that a webpage is not just a document but a compositional environment.',
     related: ['browser-as-medium'],
     usedInChapters: [2],
@@ -325,7 +325,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'platform-aesthetics',
     term: 'Platform aesthetics',
-    type: 'course-term',
+    type: 'course-term' as GlossaryTermType,
     shortDefinition: 'The recognizable visual and behavioral language encouraged by a specific platform.',
     related: ['internet-vernacular', 'feed'],
     usedInChapters: [6],
@@ -333,7 +333,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'prompt',
     term: 'Prompt',
-    type: 'course-term',
+    type: 'course-term' as GlossaryTermType,
     shortDefinition: 'A written instruction given to an AI tool.',
     related: ['vibecoding', 'claude', 'codex', 'context-window'],
     usedInChapters: [0],
@@ -341,7 +341,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'publishing',
     term: 'Publishing',
-    type: 'course-term',
+    type: 'course-term' as GlossaryTermType,
     shortDefinition: 'Making a browser-based work available at a real URL.',
     related: ['liveness', 'github-pages', 'deploy'],
     usedInChapters: [9, 11],
@@ -349,7 +349,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'react',
     term: 'React',
-    type: 'coding-term',
+    type: 'coding-term' as GlossaryTermType,
     shortDefinition: 'A component-based JavaScript library for building interfaces.',
     related: ['frontend'],
     sourceNote: 'See React documentation.',
@@ -357,7 +357,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'remix',
     term: 'Remix',
-    type: 'art-term',
+    type: 'art-term' as GlossaryTermType,
     shortDefinition: 'Transforming existing digital material into a new work.',
     related: ['appropriation', 'internet-vernacular'],
     usedInChapters: [6],
@@ -365,7 +365,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'repository',
     term: 'Repo / Repository',
-    type: 'coding-term',
+    type: 'coding-term' as GlossaryTermType,
     shortDefinition: 'A project container where files and revision history live.',
     related: ['github', 'commit', 'branch'],
     usedInChapters: [0, 9, 11],
@@ -374,7 +374,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'responsive-behavior',
     term: 'Responsive behavior',
-    type: 'browser-term',
+    type: 'browser-term' as GlossaryTermType,
     shortDefinition: 'A page changing state in relation to action, timing, or context.',
     related: ['hover', 'interaction'],
     usedInChapters: [5, 10],
@@ -382,7 +382,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'software-default',
     term: 'Software default',
-    type: 'course-term',
+    type: 'course-term' as GlossaryTermType,
     shortDefinition:
       'A preset look, transition, gradient, or template shipped with software—often culturally loaded, not neutral.',
     related: ['platform-aesthetics', 'internet-vernacular', 'remix'],
@@ -391,7 +391,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'scroll',
     term: 'Scroll',
-    type: 'browser-term',
+    type: 'browser-term' as GlossaryTermType,
     shortDefinition: 'Movement through a page’s vertical or horizontal space.',
     related: ['page-as-space', 'motion'],
     usedInChapters: [2, 5],
@@ -399,7 +399,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'system',
     term: 'System',
-    type: 'course-term',
+    type: 'course-term' as GlossaryTermType,
     shortDefinition: 'A structured set of relationships, rules, or flows.',
     related: ['systems-as-subject', 'infrastructure'],
     usedInChapters: [8],
@@ -407,7 +407,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'systems-as-subject',
     term: 'Systems as subject',
-    type: 'art-term',
+    type: 'art-term' as GlossaryTermType,
     shortDefinition: 'Treating hidden routes, exchanges, permissions, and infrastructures as artistic material.',
     related: ['system', 'infrastructure'],
     usedInChapters: [8],
@@ -415,7 +415,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'hosting',
     term: 'Hosting',
-    type: 'coding-term',
+    type: 'coding-term' as GlossaryTermType,
     shortDefinition: 'Where files for a site live on a server or static host so visitors can load them at a URL.',
     related: ['publishing', 'github-pages', 'deploy'],
     usedInChapters: [9, 11],
@@ -424,7 +424,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'url',
     term: 'URL',
-    type: 'browser-term',
+    type: 'browser-term' as GlossaryTermType,
     shortDefinition: 'The web address that locates a resource; in net art it can be part of the work’s identity.',
     related: ['publishing', 'liveness', 'browser'],
     usedInChapters: [9, 11],
@@ -433,7 +433,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'versioning',
     term: 'Versioning',
-    type: 'coding-term',
+    type: 'coding-term' as GlossaryTermType,
     shortDefinition: 'The existence of multiple saved states or revisions of a digital work.',
     related: ['commit', 'branch'],
     usedInChapters: [9],
@@ -441,7 +441,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'viewport',
     term: 'Viewport',
-    type: 'browser-term',
+    type: 'browser-term' as GlossaryTermType,
     shortDefinition: 'The visible area of a webpage within the browser window.',
     related: ['browser-as-medium'],
     usedInChapters: [2, 10],
@@ -450,7 +450,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'vibecoding',
     term: 'Vibecoding',
-    type: 'course-term',
+    type: 'course-term' as GlossaryTermType,
     shortDefinition:
       'A creative workflow that combines prompts, visual intuition, code, testing, revision, and AI-assisted building.',
     related: ['prompt', 'cursor-ide', 'context-window'],
@@ -459,7 +459,7 @@ export const VCN_GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     slug: 'vscode',
     term: 'VS Code',
-    type: 'platform-tool',
+    type: 'platform-tool' as GlossaryTermType,
     shortDefinition: 'A widely used code editor for working with files, folders, and development tools.',
     related: ['ide', 'cursor-ide'],
     usedInChapters: [0, 9],
