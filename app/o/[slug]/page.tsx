@@ -11,6 +11,7 @@ import {
   bakehouseConfig,
   madartsConfig,
   sohohouseConfig,
+  genericOrgConfig,
 } from '@/components/navigation'
 import ArtistIcon from '@/components/ui/ArtistIcon'
 import { OrganizationLogo } from '@/components/ui/OrganizationLogo'
@@ -68,6 +69,17 @@ export default function OrganizationPage() {
   const params = useParams()
   const slug = params.slug as string
 
+  const [organization, setOrganization] = useState<Organization | null>(null)
+  const [recentAnnouncements, setRecentAnnouncements] = useState<Announcement[]>([])
+  const [userCount, setUserCount] = useState(0)
+  const [staffCount, setStaffCount] = useState(0)
+  const [artistCount, setArtistCount] = useState(0)
+  const [surveyCount, setSurveyCount] = useState(0)
+  const [loading, setLoading] = useState(true)
+  const [userRole, setUserRole] = useState('')
+  const [copiedId, setCopiedId] = useState<string | null>(null)
+  const [workshopCatalogPreview, setWorkshopCatalogPreview] = useState<WorkshopRow[]>([])
+
   // Get navigation config based on organization slug
   const getNavigationConfig = () => {
     switch (slug) {
@@ -80,20 +92,9 @@ export default function OrganizationPage() {
       case 'sohohouse':
         return sohohouseConfig;
       default:
-        return ooliteConfig; // Default fallback
+        return genericOrgConfig(slug, organization?.name);
     }
   };
-
-  const [organization, setOrganization] = useState<Organization | null>(null)
-  const [recentAnnouncements, setRecentAnnouncements] = useState<Announcement[]>([])
-  const [userCount, setUserCount] = useState(0)
-  const [staffCount, setStaffCount] = useState(0)
-  const [artistCount, setArtistCount] = useState(0)
-  const [surveyCount, setSurveyCount] = useState(0)
-  const [loading, setLoading] = useState(true)
-  const [userRole, setUserRole] = useState('')
-  const [copiedId, setCopiedId] = useState<string | null>(null)
-  const [workshopCatalogPreview, setWorkshopCatalogPreview] = useState<WorkshopRow[]>([])
 
   useEffect(() => {
     if (!clerkLoaded || !params.slug) return
@@ -142,22 +143,48 @@ export default function OrganizationPage() {
           }
         }
 
-        // Get organization details from tenant config (fallback when DB is not available)
-        console.log('🔍 Generic org page: Using tenant config for organization details')
+        // Prefer the live organization row so hostname tenants such as dminti resolve without a hardcoded map.
+        console.log('🔍 Generic org page: Loading organization by slug')
         const { getTenantConfig } = await import('@/lib/tenant')
         const tenantConfig = getTenantConfig(slug)
-        
-        if (tenantConfig) {
-          console.log('✅ Generic org page: Using tenant config:', tenantConfig)
-          setOrganization({
-            id: tenantConfig.id,
-            name: tenantConfig.name,
-            slug: tenantConfig.slug,
-            banner_image: tenantConfig.theme.banner,
-            created_at: new Date().toISOString()
-          })
-        } else {
-          console.log('❌ Generic org page: No tenant config found for slug:', slug)
+
+        try {
+          const orgResponse = await fetch(`/api/organizations/by-slug/${slug}`)
+          if (orgResponse.ok) {
+            const orgData = await orgResponse.json()
+            const organizationRow = orgData.organization
+            if (organizationRow?.slug) {
+              setOrganization({
+                id: organizationRow.id,
+                name: organizationRow.name,
+                slug: organizationRow.slug,
+                artist_icon: organizationRow.artist_icon,
+                banner_image: organizationRow.banner_image || tenantConfig?.theme.banner,
+                created_at: organizationRow.created_at || new Date().toISOString()
+              })
+            }
+          } else if (tenantConfig) {
+            setOrganization({
+              id: tenantConfig.id,
+              name: tenantConfig.name,
+              slug: tenantConfig.slug,
+              banner_image: tenantConfig.theme.banner,
+              created_at: new Date().toISOString()
+            })
+          } else {
+            console.log('❌ Generic org page: Organization not found for slug:', slug)
+          }
+        } catch (orgError) {
+          console.log('❌ Generic org page: Organization lookup failed:', orgError)
+          if (tenantConfig) {
+            setOrganization({
+              id: tenantConfig.id,
+              name: tenantConfig.name,
+              slug: tenantConfig.slug,
+              banner_image: tenantConfig.theme.banner,
+              created_at: new Date().toISOString()
+            })
+          }
         }
 
         // Get recent announcements (public endpoint)

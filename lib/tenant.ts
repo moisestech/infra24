@@ -3,6 +3,8 @@
  * Handles multi-tenant routing, theming, and configuration
  */
 
+import { resolveDccHost } from './tenant-host';
+
 export interface TenantConfig {
   id: string;
   name: string;
@@ -394,6 +396,12 @@ export function getTenantFromRequest(request: Request): string | null {
     }
   }
   
+  // Institution hosts such as dminti.dcc.miami
+  const dccHost = resolveDccHost(hostname);
+  if (dccHost.kind === 'tenant' && dccHost.slug) {
+    return dccHost.slug;
+  }
+
   // Check for path-based routing (e.g., /o/bakehouse)
   const pathSegments = url.pathname.split('/').filter(Boolean);
   if (pathSegments[0] === 'o' && pathSegments[1]) {
