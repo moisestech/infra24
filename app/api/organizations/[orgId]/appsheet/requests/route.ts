@@ -3,10 +3,8 @@ import { appSheetService } from '@/lib/appsheet-integration'
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: { orgId: string } }
-) {
+export async function GET(request: NextRequest, props: { params: Promise<{ orgId: string }> }) {
+  const params = await props.params;
   try {
     console.log('🔍 AppSheet Requests API: Starting GET request')
     console.log('🔍 AppSheet Requests API: orgId =', params.orgId)

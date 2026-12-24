@@ -161,7 +161,7 @@ describe('post-train public artist projection', () => {
     }))
     const detail = await getArtist(
       new NextRequest('https://example.test/api/artists/' + artistId),
-      { params: { id: artistId } }
+      { params: Promise.resolve({ id: artistId }) }
     )
     const detailBody = await detail.json()
     expect(detail.status).toBe(200)

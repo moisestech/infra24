@@ -22,7 +22,8 @@ export function generateStaticParams(): EraChannelParams[] {
   return getEraChannelSlugs().map((channel) => ({ channel }));
 }
 
-export function generateMetadata({ params }: { params: EraChannelParams }): Metadata {
+export async function generateMetadata(props: { params: Promise<EraChannelParams> }): Promise<Metadata> {
+  const params = await props.params;
   return cdcPageMetadata(`/era/${params.channel}`);
 }
 
@@ -130,7 +131,8 @@ const ROADMAP_PHASES: Record<
   ],
 };
 
-export default function EraChannelPage({ params }: { params: EraChannelParams }) {
+export default async function EraChannelPage(props: { params: Promise<EraChannelParams> }) {
+  const params = await props.params;
   const channel = getBornDigitalEraChannel(params.channel as BornDigitalEraChannelId);
   if (!channel) {
     return notFound();

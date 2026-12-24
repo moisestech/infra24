@@ -10,7 +10,8 @@ export const metadata: Metadata = {
 
 export const dynamic = 'force-dynamic'
 
-export default function PortalProjectPage({ params }: { params: { jobCode: string } }) {
+export default async function PortalProjectPage(props: { params: Promise<{ jobCode: string }> }) {
+  const params = await props.params;
   const { userId } = auth()
   if (!userId) {
     redirect(`/sign-in?redirect_url=${encodeURIComponent(`/portal/projects/${params.jobCode}`)}`)

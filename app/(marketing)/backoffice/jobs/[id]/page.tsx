@@ -10,10 +10,11 @@ import type { DccJob } from '@/lib/dcc/jobs'
 export const dynamic = 'force-dynamic'
 
 type JobDetailPageProps = {
-  params: { id: string }
+  params: Promise<{ id: string }>
 }
 
-export async function generateMetadata({ params }: JobDetailPageProps): Promise<Metadata> {
+export async function generateMetadata(props: JobDetailPageProps): Promise<Metadata> {
+  const params = await props.params;
   return { title: `Job ${params.id}` }
 }
 
@@ -40,7 +41,8 @@ function facts(job: DccJob): { label: string; value: string }[] {
   ].filter((fact): fact is { label: string; value: string } => Boolean(fact.value))
 }
 
-export default async function JobDetailPage({ params }: JobDetailPageProps) {
+export default async function JobDetailPage(props: JobDetailPageProps) {
+  const params = await props.params;
   const [read, people] = await Promise.all([readJobs(), readPeople()])
   const notices = [hostedCrmReadyNotice(), noticeFromRead(read)].filter(
     (notice): notice is NonNullable<typeof notice> => notice !== null

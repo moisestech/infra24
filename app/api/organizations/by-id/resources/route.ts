@@ -8,7 +8,7 @@ const PRIVATE = { 'Cache-Control': 'private, no-store' }
 
 export async function GET(
   request: NextRequest,
-  context: { params?: Promise<{ orgId: string }> | { orgId: string } } = {}
+  context: { params?: Promise<{ orgId: string }> } = {}
 ) {
   try {
     const orgId = await organizationIdFromRequest(request, context)
@@ -38,7 +38,7 @@ export async function GET(
 
 export async function POST(
   request: NextRequest,
-  context: { params?: Promise<{ orgId: string }> | { orgId: string } } = {}
+  context: { params?: Promise<{ orgId: string }> } = {}
 ) {
   try {
     const orgId = await organizationIdFromRequest(request, context)

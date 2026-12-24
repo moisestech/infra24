@@ -9,14 +9,15 @@ import {
 import { dccSiteMeta } from '@/lib/marketing/content'
 
 type Props = {
-  params: { slug: string }
+  params: Promise<{ slug: string }>
 }
 
 export function generateStaticParams() {
   return listCurriculumWorkshopSlugs().map((slug) => ({ slug }))
 }
 
-export function generateMetadata({ params }: Props): Metadata {
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const params = await props.params;
   const workshop = getCurriculumWorkshopBySlug(params.slug)
   if (!workshop) {
     return { title: 'Workshop' }
@@ -33,7 +34,8 @@ export function generateMetadata({ params }: Props): Metadata {
   }
 }
 
-export default function ThreeDSchoolWorkshopPage({ params }: Props) {
+export default async function ThreeDSchoolWorkshopPage(props: Props) {
+  const params = await props.params;
   const workshop = getCurriculumWorkshopBySlug(params.slug)
   if (!workshop) notFound()
 

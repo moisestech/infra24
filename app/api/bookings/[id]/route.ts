@@ -16,7 +16,7 @@ function publicBooking(booking: Record<string, unknown>) {
 
 export async function GET(
   _request: NextRequest,
-  context: { params?: Promise<{ id: string }> | { id: string } }
+  context: { params?: Promise<{ id: string }> }
 ) {
   try {
     const params = context?.params ? await context.params : undefined
