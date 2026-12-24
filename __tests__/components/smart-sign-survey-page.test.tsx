@@ -48,4 +48,38 @@ describe('Bakehouse Smart Sign survey page', () => {
       expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument()
     })
   })
+
+  it('opens SurveyForm when the hosted Bakehouse theme has no colors.primary', async () => {
+    const fetchMock = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        theme: {
+          primary: '#FF6B6B',
+          secondary: '#4ECDC4',
+          accent: '#FFE66D',
+          background: '#F7FFF7',
+          text: '#2C3E50',
+        },
+      }),
+    })
+    global.fetch = fetchMock as unknown as typeof fetch
+
+    render(
+      <OrganizationThemeProvider initialSlug="bakehouse">
+        <SmartSignSurveyPage />
+      </OrganizationThemeProvider>
+    )
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith('/api/organizations/by-slug/bakehouse/theme')
+    })
+    await fetchMock.mock.results[0].value
+    await Promise.resolve()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Start Survey' }))
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Next/i })).toBeInTheDocument()
+    })
+  })
 })

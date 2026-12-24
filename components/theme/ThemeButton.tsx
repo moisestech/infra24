@@ -17,37 +17,42 @@ export function ThemeButton({
   const { theme } = useOrganizationTheme();
 
   const getThemeStyles = () => {
-    if (!theme) return {};
+    if (!theme?.colors?.primary) return {};
+
+    const primary = theme.colors.primary;
+    const secondary = theme.colors.secondary || primary;
+    const accent = theme.colors.accent || primary;
+    const background = theme.colors.background || '#ffffff';
 
     switch (variant) {
       case 'primary':
         return {
-          backgroundColor: theme.colors.primary,
-          color: theme.colors.background,
-          borderColor: theme.colors.primary,
+          backgroundColor: primary,
+          color: background,
+          borderColor: primary,
         };
       case 'secondary':
         return {
-          backgroundColor: theme.colors.secondary,
-          color: theme.colors.background,
-          borderColor: theme.colors.secondary,
+          backgroundColor: secondary,
+          color: background,
+          borderColor: secondary,
         };
       case 'accent':
         return {
-          backgroundColor: theme.colors.accent,
-          color: theme.colors.background,
-          borderColor: theme.colors.accent,
+          backgroundColor: accent,
+          color: background,
+          borderColor: accent,
         };
       case 'outline':
         return {
           backgroundColor: 'transparent',
-          color: theme.colors.primary,
-          borderColor: theme.colors.primary,
+          color: primary,
+          borderColor: primary,
         };
       case 'ghost':
         return {
           backgroundColor: 'transparent',
-          color: theme.colors.primary,
+          color: primary,
           borderColor: 'transparent',
         };
       default:
