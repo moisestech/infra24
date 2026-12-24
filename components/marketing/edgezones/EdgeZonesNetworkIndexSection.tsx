@@ -23,7 +23,7 @@ const cardVariants = {
     transition: {
       delay: index * 0.07,
       duration: 0.45,
-      ease: [0.22, 1, 0.36, 1],
+      ease: [0.22, 1, 0.36, 1] as const,
     },
   }),
 }
@@ -37,21 +37,14 @@ function NetworkArtistCard({
   index: number
   reducedMotion: boolean
 }) {
-  const Card = reducedMotion ? 'li' : motion.li
-  const cardMotion = reducedMotion
-    ? {}
-    : {
-        custom: index,
-        variants: cardVariants,
-        initial: 'hidden' as const,
-        whileInView: 'visible' as const,
-        viewport: { once: true, margin: '-40px' },
-        whileHover: { y: -6, transition: { duration: 0.2 } },
-      }
-
   return (
-    <Card
-      {...cardMotion}
+    <motion.li
+      custom={index}
+      variants={reducedMotion ? undefined : cardVariants}
+      initial={reducedMotion ? false : 'hidden'}
+      whileInView={reducedMotion ? undefined : 'visible'}
+      viewport={reducedMotion ? undefined : { once: true, margin: '-40px' }}
+      whileHover={reducedMotion ? undefined : { y: -6, transition: { duration: 0.2 } }}
       className="group relative flex flex-col overflow-hidden rounded-2xl border border-[var(--cdc-border)] bg-white/80 p-5 shadow-sm backdrop-blur-sm transition-shadow duration-300 hover:border-teal-300/60 hover:shadow-[0_0_0_1px_rgba(45,212,191,0.35),0_12px_40px_-12px_rgba(13,148,136,0.45)] dark:border-neutral-800 dark:bg-neutral-900/75 dark:hover:border-teal-500/40 dark:hover:shadow-[0_0_0_1px_rgba(45,212,191,0.25),0_12px_40px_-12px_rgba(13,148,136,0.35)]"
     >
       <div
@@ -140,7 +133,7 @@ function NetworkArtistCard({
           </a>
         ) : null}
       </div>
-    </Card>
+    </motion.li>
   )
 }
 
