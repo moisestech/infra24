@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { authMiddleware } from '@clerk/nextjs'
 import { isPublicRoute } from '@/lib/auth/public-routes'
+import { mutableRedirect, withPrivateReportHeaders } from '@/lib/http/mutable-redirect'
 import { getDccCanonicalRedirectUrl } from '@/lib/marketing/canonical-request-url'
 
 export default authMiddleware({
@@ -11,7 +12,7 @@ export default authMiddleware({
     const canonicalRedirect = getDccCanonicalRedirectUrl(req.nextUrl)
 
     if (canonicalRedirect) {
-      return Response.redirect(canonicalRedirect, 308)
+      return mutableRedirect(canonicalRedirect, 308)
     }
   },
   afterAuth: (auth, req) => {
@@ -19,18 +20,14 @@ export default authMiddleware({
     const { userId } = auth
 
     if (pathname === '/reports' || pathname.startsWith('/reports/')) {
-      const response = NextResponse.next()
-      response.headers.set('Cache-Control', 'private, no-store')
-      response.headers.set('Referrer-Policy', 'no-referrer')
-      response.headers.set('X-Robots-Tag', 'noindex')
-      return response
+      return withPrivateReportHeaders(NextResponse.next())
     }
 
     if (!isPublicRoute(pathname) && !userId) {
       const signIn = new URL('/sign-in', req.url)
       const returnPath = `${pathname}${req.nextUrl.search || ''}`
       signIn.searchParams.set('redirect_url', returnPath)
-      return Response.redirect(signIn)
+      return mutableRedirect(signIn)
     }
   },
 })
