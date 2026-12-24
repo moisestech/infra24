@@ -180,6 +180,22 @@ export function SurveyForm({ survey, organization }: SurveyFormProps) {
     }
   }
 
+  const isQuestionAnswered = (question: { type?: string }, value: unknown) => {
+    if (question.type === 'boolean') {
+      return value === true || value === false
+    }
+    if (question.type === 'checkbox' || question.type === 'multiple_choice') {
+      return Array.isArray(value) && value.length > 0
+    }
+    if (question.type === 'rating') {
+      return typeof value === 'number' && value > 0
+    }
+    if (typeof value === 'string') {
+      return value.trim() !== ''
+    }
+    return value !== undefined && value !== null && value !== ''
+  }
+
   const nextStep = () => {
     const currentQuestion = survey.form_schema.questions[currentStep]
     const fieldName = currentQuestion.id
@@ -233,7 +249,7 @@ export function SurveyForm({ survey, organization }: SurveyFormProps) {
         console.log('✅ At least one text area has content')
       } else {
         // For other question types, check the main field
-        if (!form.getValues(fieldName)) {
+        if (!isQuestionAnswered(currentQuestion, form.getValues(fieldName))) {
           console.log('❌ Main field not filled:', fieldName)
           toast.error('Please answer this question before continuing')
           return
@@ -256,7 +272,12 @@ export function SurveyForm({ survey, organization }: SurveyFormProps) {
   const renderQuestion = (question: any, index: number) => {
     const fieldName = question.id as string
     const fieldError = (errors as any)[fieldName]?.message as string
-    const currentValue = String(form.watch(fieldName) || '')
+    const watchedValue = form.watch(fieldName)
+    const currentValue = Array.isArray(watchedValue)
+      ? watchedValue.join(', ')
+      : watchedValue === undefined || watchedValue === null
+        ? ''
+        : String(watchedValue)
 
     return (
       <EnhancedFormField
@@ -360,6 +381,115 @@ export function SurveyForm({ survey, organization }: SurveyFormProps) {
               maxLength={question.characterLimit}
               className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 resize-none"
             />
+          </div>
+        )}
+
+        {question.type === 'textarea' && (
+          <div className="space-y-3">
+            <textarea
+              {...form.register(fieldName)}
+              placeholder={question.placeholder || "Please share your thoughts..."}
+              rows={6}
+              maxLength={question.characterLimit}
+              className="w-full px-4 py-3 border border-gray-400 rounded-lg bg-white text-gray-900 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 resize-none"
+            />
+          </div>
+        )}
+
+        {question.type === 'radio' && question.choices && (
+          <div className="space-y-3" role="radiogroup" aria-label={question.question}>
+            {question.choices.map((choice: string) => {
+              const selected = form.watch(fieldName) === choice
+              return (
+                <button
+                  key={choice}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => form.setValue(fieldName, choice, { shouldDirty: true, shouldValidate: true })}
+                  className={cn(
+                    "w-full text-left px-4 py-3 rounded-lg border-2 transition-all duration-200 focus:outline-none focus:ring-4 focus:ring-blue-500/50 focus:ring-offset-2",
+                    selected
+                      ? "border-blue-600 bg-blue-50 text-blue-900"
+                      : "border-gray-400 bg-white text-gray-900 hover:border-blue-400 hover:bg-blue-50"
+                  )}
+                >
+                  {choice}
+                </button>
+              )
+            })}
+          </div>
+        )}
+
+        {question.type === 'checkbox' && question.choices && (
+          <div className="space-y-3">
+            {question.choices.map((choice: string) => {
+              const selectedChoices = Array.isArray(form.watch(fieldName)) ? form.watch(fieldName) as string[] : []
+              const selected = selectedChoices.includes(choice)
+              return (
+                <button
+                  key={choice}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => {
+                    const nextChoices = selected
+                      ? selectedChoices.filter((item) => item !== choice)
+                      : [...selectedChoices, choice]
+                    form.setValue(fieldName, nextChoices, { shouldDirty: true, shouldValidate: true })
+                  }}
+                  className={cn(
+                    "w-full text-left px-4 py-3 rounded-lg border-2 transition-all duration-200 focus:outline-none focus:ring-4 focus:ring-blue-500/50 focus:ring-offset-2",
+                    selected
+                      ? "border-blue-600 bg-blue-50 text-blue-900"
+                      : "border-gray-400 bg-white text-gray-900 hover:border-blue-400 hover:bg-blue-50"
+                  )}
+                >
+                  {choice}
+                </button>
+              )
+            })}
+          </div>
+        )}
+
+        {question.type === 'select' && question.choices && (
+          <select
+            value={typeof form.watch(fieldName) === 'string' ? form.watch(fieldName) : ''}
+            onChange={(event) => form.setValue(fieldName, event.target.value, { shouldDirty: true, shouldValidate: true })}
+            className="w-full px-4 py-3 border border-gray-400 rounded-lg bg-white text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+          >
+            <option value="">Select an option...</option>
+            {question.choices.map((choice: string) => (
+              <option key={choice} value={choice}>
+                {choice}
+              </option>
+            ))}
+          </select>
+        )}
+
+        {question.type === 'boolean' && (
+          <div className="flex gap-3">
+            {[
+              { label: 'Yes', value: true },
+              { label: 'No', value: false },
+            ].map((option) => {
+              const selected = form.watch(fieldName) === option.value
+              return (
+                <button
+                  key={option.label}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => form.setValue(fieldName, option.value, { shouldDirty: true, shouldValidate: true })}
+                  className={cn(
+                    "px-6 py-3 rounded-lg border-2 transition-all duration-200 focus:outline-none focus:ring-4 focus:ring-blue-500/50 focus:ring-offset-2",
+                    selected
+                      ? "border-blue-600 bg-blue-50 text-blue-900"
+                      : "border-gray-400 bg-white text-gray-900 hover:border-blue-400 hover:bg-blue-50"
+                  )}
+                >
+                  {option.label}
+                </button>
+              )
+            })}
           </div>
         )}
 
@@ -509,6 +639,7 @@ export function SurveyForm({ survey, organization }: SurveyFormProps) {
           animate={{ opacity: 1, x: 0 }}
           exit={{ opacity: 0, x: -20 }}
           transition={{ duration: 0.3 }}
+          className="[&_label]:!text-gray-900 [&_p]:!text-gray-700"
         >
           {renderQuestion(survey.form_schema.questions[currentStep], currentStep)}
         </motion.div>
