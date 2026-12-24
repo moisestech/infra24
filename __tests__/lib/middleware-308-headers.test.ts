@@ -5,6 +5,7 @@ import { isPublicRoute } from '@/lib/auth/public-routes'
 import { mutableRedirect, withPrivateReportHeaders } from '@/lib/http/mutable-redirect'
 import { getDccCanonicalRedirectUrl } from '@/lib/marketing/canonical-request-url'
 import { POST as submitSurveyResponse } from '@/app/api/surveys/[id]/responses/route'
+import { POST as submitSurvey } from '@/app/api/surveys/submit/route'
 import { POST as submitOrgForm } from '@/app/api/organizations/by-id/submissions/route'
 
 jest.mock('@clerk/nextjs/server', () => ({ auth: jest.fn(), currentUser: jest.fn() }))
@@ -79,7 +80,25 @@ describe('/reports/access private headers', () => {
 describe('auth-gated non-staff survey submit', () => {
   it('keeps /api/surveys behind Clerk middleware', () => {
     expect(isPublicRoute('/api/surveys')).toBe(false)
+    expect(isPublicRoute('/api/surveys/submit')).toBe(false)
     expect(isPublicRoute('/api/surveys/' + surveyId + '/responses')).toBe(false)
+  })
+
+  it('rejects unsigned /api/surveys/submit even with an invitation token', async () => {
+    const response = await submitSurvey(
+      new NextRequest('https://example.test/api/surveys/submit', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          surveyId,
+          organizationId: orgId,
+          responses: { q1: 'a' },
+          invitationToken: 'invite-token-not-auth',
+        }),
+      })
+    )
+    expect(response.status).toBe(401)
+    expect(from).not.toHaveBeenCalled()
   })
 
   it('rejects unsigned survey submit even with an invitation token', async () => {
