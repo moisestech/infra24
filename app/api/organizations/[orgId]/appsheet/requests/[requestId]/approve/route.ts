@@ -5,8 +5,9 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: { orgId: string; requestId: string } }
+  props: { params: Promise<{ orgId: string; requestId: string }> }
 ) {
+  const params = await props.params;
   try {
     console.log('🔍 AppSheet Approve API: Starting POST request')
     console.log('🔍 AppSheet Approve API: orgId =', params.orgId)

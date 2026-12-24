@@ -11,11 +11,12 @@ export const metadata: Metadata = {
   robots: { index: false, follow: true },
 }
 
-export default async function LearnAiRehearsePage({
-  params,
-}: {
-  params: { slug: string; workshopKey: string }
-}) {
+export default async function LearnAiRehearsePage(
+  props: {
+    params: Promise<{ slug: string; workshopKey: string }>
+  }
+) {
+  const params = await props.params;
   if (params.workshopKey !== LEARN_AI_WORKSHOP_SLUG) {
     notFound()
   }

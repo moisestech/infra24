@@ -8,7 +8,7 @@ import { VcnGlossaryPageClient } from '@/components/vcn-course/VcnGlossaryPageCl
 
 type Props = {
   params: Promise<{ slug: string }>
-  searchParams?: Record<string, string | string[] | undefined>
+  searchParams?: Promise<Record<string, string | string[] | undefined>>
 }
 
 export async function generateStaticParams() {
@@ -28,8 +28,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 }
 
-export default async function VcnGlossaryPage({ params, searchParams }: Props) {
-  const { slug: raw } = await params
+export default async function VcnGlossaryPage(props: Props) {
+  const searchParams = await props.searchParams;
+  const { slug: raw } = await props.params
   const slug = canonicalWorkshopMarketingSlug(decodeURIComponent(raw))
   if (slug !== VIBE_NET_ART_WORKSHOP_SLUG) {
     notFound()

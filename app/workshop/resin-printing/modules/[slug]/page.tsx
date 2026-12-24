@@ -10,18 +10,14 @@ import {
 } from '@/lib/workshop-engine/resin-printing'
 import { cn } from '@/lib/utils'
 
-type Props = { params: Promise<{ slug: string }> | { slug: string } }
-
-async function resolveParams(params: Props['params']) {
-  return await Promise.resolve(params)
-}
+type Props = { params: Promise<{ slug: string }> }
 
 export async function generateStaticParams() {
   return RESIN_PRINTING_MODULES.map((m) => ({ slug: m.slug }))
 }
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { slug } = await resolveParams(params)
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const { slug } = await props.params
   const workshopModule = getResinModuleBySlug(slug)
   if (!workshopModule) return { title: 'Module' }
   return {
@@ -33,8 +29,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 }
 
-export default async function ResinModulePage({ params }: Props) {
-  const { slug } = await resolveParams(params)
+export default async function ResinModulePage(props: Props) {
+  const { slug } = await props.params
   const workshopModule = getResinModuleBySlug(slug)
   if (!workshopModule) notFound()
   const nav = getResinModuleNav(workshopModule.slug)

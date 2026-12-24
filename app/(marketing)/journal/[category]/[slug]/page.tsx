@@ -11,13 +11,14 @@ import {
 } from '@/lib/dcc/culture';
 import { compileEditorialBody } from '@/lib/dcc/culture/load-editorial-body';
 
-type Props = { params: { category: string; slug: string } };
+type Props = { params: Promise<{ category: string; slug: string }> };
 
 export function generateStaticParams() {
   return getAllJournalPosts().map((p) => ({ category: p.category, slug: p.slug }));
 }
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const params = await props.params;
   const cultureEntry = getPublishedEditorialBySlug(params.slug);
   if (cultureEntry) {
     const path = getEditorialPublicPath(cultureEntry);
@@ -42,7 +43,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return cdcPageMetadata(path);
 }
 
-export default async function JournalPostPage({ params }: Props) {
+export default async function JournalPostPage(props: Props) {
+  const params = await props.params;
   const cultureEntry = getPublishedEditorialBySlug(params.slug);
   if (cultureEntry) {
     const mdx = await compileEditorialBody(cultureEntry);

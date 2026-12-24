@@ -148,7 +148,16 @@ export function ProfessionalSurveyForm({ survey, organization }: ProfessionalSur
         setSubmitted(true)
         toast.success('Survey submitted successfully!')
       } else {
-        throw new Error('Failed to submit survey')
+        let message = 'Failed to submit survey. Please try again.'
+        try {
+          const payload = await response.json()
+          if (payload && typeof payload.error === 'string' && payload.error.trim()) {
+            message = payload.error
+          }
+        } catch {
+          // Keep the generic message when the body is not JSON.
+        }
+        toast.error(message)
       }
     } catch (error) {
       console.error('Submission error:', error)

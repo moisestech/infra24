@@ -82,7 +82,7 @@ describe('P0-B public artist reads', () => {
       },
       error: null,
     }))
-    const detail = await getArtist(new NextRequest('https://example.test/api/artists/' + artistId), { params: { id: artistId } })
+    const detail = await getArtist(new NextRequest('https://example.test/api/artists/' + artistId), { params: Promise.resolve({ id: artistId }) })
     const detailBody = await detail.json()
     expect(detail.status).toBe(200)
     expect(detailBody.artist.phone).toBeUndefined()

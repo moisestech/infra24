@@ -18,7 +18,7 @@ const supabase = createClient(
 
 export async function GET(
   request: NextRequest,
-  context: { params?: Promise<{ orgId: string }> | { orgId: string } } = {}
+  context: { params?: Promise<{ orgId: string }> } = {}
 ) {
   try {
     const orgId = await organizationIdFromRequest(request, context);

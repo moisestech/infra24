@@ -11,10 +11,8 @@ export const dynamic = 'force-dynamic'
 
 type Params = { path: string[] }
 
-export async function GET(
-  _req: Request,
-  { params }: { params: Params }
-) {
+export async function GET(_req: Request, props: { params: Promise<Params> }) {
+  const params = await props.params;
   const unlocked = await hasFabricateProposalsAccess()
   if (!unlocked) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })

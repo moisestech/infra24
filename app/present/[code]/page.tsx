@@ -5,7 +5,7 @@ import { TvPresentationClient } from '@/components/workshop-engine/TvPresentatio
 import { getLiveSessionByCode } from '@/lib/workshop-engine/session-store'
 import { normalizeJoinCode } from '@/lib/workshop-engine/join-code'
 
-type Props = { params: Promise<{ code: string }> | { code: string } }
+type Props = { params: Promise<{ code: string }> }
 
 function originFromHeaders(h: Headers): string {
   const host = h.get('x-forwarded-host') || h.get('host')
@@ -14,16 +14,16 @@ function originFromHeaders(h: Headers): string {
   return `${proto}://${host}`
 }
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { code } = await Promise.resolve(params)
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const { code } = await props.params
   return {
     title: `Present ${normalizeJoinCode(code)}`,
     robots: { index: false, follow: false },
   }
 }
 
-export default async function PresentPage({ params }: Props) {
-  const { code: raw } = await Promise.resolve(params)
+export default async function PresentPage(props: Props) {
+  const { code: raw } = await props.params
   const code = normalizeJoinCode(raw)
   const session = await getLiveSessionByCode(code)
   if (!session) notFound()

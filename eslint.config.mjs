@@ -21,6 +21,12 @@ const eslintConfig = [
       "react-hooks/exhaustive-deps": "warn",
       "prefer-const": "warn"
     }
+  },
+  {
+    files: ["lib/budget/budget-utils.ts", "lib/supabase/lazy-supabase-js.js"],
+    rules: {
+      "@typescript-eslint/no-require-imports": "off"
+    }
   }
 ];
 

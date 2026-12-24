@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useTenant } from '@/components/tenant/TenantProvider';
 import { TenantLayout } from '@/components/tenant/TenantLayout';
 import { SurveyForm } from '@/components/survey/SurveyForm';
@@ -171,120 +171,15 @@ const smartSignSurvey = {
     require_authentication: true,
     max_submissions_per_user: 1
   },
-  submissionDeadline: new Date(Date.now() + 21 * 24 * 60 * 60 * 1000).toISOString(), // 21 days from now
+  submissionDeadline: null as string | null,
   maxSubmissions: 50,
   currentSubmissions: 0
 };
 
 export default function SmartSignSurveyPage() {
-  const { tenantId, tenantConfig, isLoading, error } = useTenant();
-  const [userResponses, setUserResponses] = useState<SurveyResponse[]>([]);
-  const [currentResponse, setCurrentResponse] = useState<Record<string, any>>({});
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
+  const { tenantId, isLoading, error } = useTenant();
+  const [userResponses] = useState<SurveyResponse[]>([]);
   const [showSurvey, setShowSurvey] = useState(false);
-
-  useEffect(() => {
-    if (tenantId === 'bakehouse') {
-      fetchUserResponses();
-    }
-  }, [tenantId]);
-
-  const fetchUserResponses = async () => {
-    try {
-      // Mock data for now - in real implementation, fetch from API
-      const mockResponses: SurveyResponse[] = [
-        {
-          id: '1',
-          surveyId: smartSignSurvey.id,
-          userId: 'user-456',
-          responses: {
-            sign_visibility: 4,
-            content_relevance: 4,
-            content_freshness: 3,
-            sign_usage_frequency: 'Most of the time',
-            useful_information: ['Upcoming events', 'Workshop schedules', 'Artist announcements'],
-            content_preferences: 'More artist spotlights',
-            sign_location: 'Very convenient',
-            technical_issues: false,
-            improvement_suggestions: 'Maybe add more interactive elements',
-            overall_satisfaction: 4,
-            additional_comments: 'Great system overall!'
-          },
-          status: 'submitted',
-          submittedAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString(),
-          createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
-          updatedAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString()
-        }
-      ];
-      
-      setUserResponses(mockResponses);
-      
-      // Check if user has a draft or completed response
-      const existingResponse = mockResponses.find(r => r.surveyId === smartSignSurvey.id);
-      if (existingResponse) {
-        setCurrentResponse(existingResponse.responses);
-      }
-    } catch (err) {
-      console.error('Error fetching user responses:', err);
-    }
-  };
-
-  const handleSubmitSurvey = async (responses: Record<string, any>) => {
-    setIsSubmitting(true);
-    try {
-      // Mock API call - in real implementation, submit to API
-      console.log('Submitting survey responses:', responses);
-      
-      // Simulate API delay
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      
-      // Update local state
-      const newResponse: SurveyResponse = {
-        id: Date.now().toString(),
-        surveyId: smartSignSurvey.id,
-        userId: 'current-user',
-        responses,
-        status: 'submitted',
-        submittedAt: new Date().toISOString(),
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
-      };
-      
-      setUserResponses(prev => [newResponse, ...prev]);
-      setCurrentResponse(responses);
-      setShowSurvey(false);
-      
-      // Show success message
-      alert('Survey submitted successfully! Thank you for your feedback.');
-    } catch (error) {
-      console.error('Error submitting survey:', error);
-      alert('Error submitting survey. Please try again.');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleSaveDraft = async (responses: Record<string, any>) => {
-    setIsSaving(true);
-    try {
-      // Mock API call - in real implementation, save draft to API
-      console.log('Saving draft responses:', responses);
-      
-      // Simulate API delay
-      await new Promise(resolve => setTimeout(resolve, 500));
-      
-      setCurrentResponse(responses);
-      
-      // Show success message
-      alert('Draft saved successfully!');
-    } catch (error) {
-      console.error('Error saving draft:', error);
-      alert('Error saving draft. Please try again.');
-    } finally {
-      setIsSaving(false);
-    }
-  };
 
   const getStatusIcon = (status: string) => {
     switch (status) {
@@ -388,7 +283,9 @@ export default function SmartSignSurveyPage() {
                   <div>
                     <p className="text-sm font-medium text-gray-600">Deadline</p>
                     <p className="text-2xl font-bold">
-                      {new Date(smartSignSurvey.submissionDeadline).toLocaleDateString()}
+                      {smartSignSurvey.submissionDeadline
+                        ? new Date(smartSignSurvey.submissionDeadline).toLocaleDateString()
+                        : 'Not set'}
                     </p>
                   </div>
                   <Clock className="w-8 h-8 text-yellow-600" />

@@ -79,7 +79,7 @@ describe('client report token exchange', () => {
   it('fails closed when a raw token is placed in the old path or query', async () => {
     const pathResponse = await denyPathToken(
       new NextRequest(`https://example.test/reports/access/${syntheticToken}`),
-      { params: { token: syntheticToken } },
+      { params: Promise.resolve({ token: syntheticToken }) },
     )
     expect(pathResponse.status).toBe(404)
     expect(pathResponse.cookies.get('ops_report')?.value).toBe('')
@@ -87,7 +87,7 @@ describe('client report token exchange', () => {
 
     const pathPost = await denyPathTokenPost(
       new NextRequest(`https://example.test/reports/access/${syntheticToken}`, { method: 'POST' }),
-      { params: { token: syntheticToken } },
+      { params: Promise.resolve({ token: syntheticToken }) },
     )
     expect(pathPost.status).toBe(404)
     expect(openGrant).not.toHaveBeenCalled()

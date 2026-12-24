@@ -18,18 +18,14 @@ import { WorkshopImagePlaceholder } from '@/components/workshop-engine/WorkshopV
 import { weSpace, weTouch, weType } from '@/components/workshop-engine/responsive'
 import { cn } from '@/lib/utils'
 
-type Props = { params: Promise<{ venue: string }> | { venue: string } }
-
-async function resolveParams(params: Props['params']) {
-  return await Promise.resolve(params)
-}
+type Props = { params: Promise<{ venue: string }> }
 
 export async function generateStaticParams() {
   return [{ venue: 'oolite' }, { venue: 'bakehouse' }]
 }
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { venue } = await resolveParams(params)
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const { venue } = await props.params
   const config = getResinVenue(venue)
   if (!config) return { title: 'Venue' }
   return {
@@ -39,8 +35,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 }
 
-export default async function ResinVenuePage({ params }: Props) {
-  const { venue } = await resolveParams(params)
+export default async function ResinVenuePage(props: Props) {
+  const { venue } = await props.params
   const config = getResinVenue(venue)
   if (!config) notFound()
   const accent = getVenueAccent(config.themeAccentId)

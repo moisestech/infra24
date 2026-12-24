@@ -3,6 +3,7 @@ import dynamic from 'next/dynamic';
 import { MarketingSection } from '@/components/marketing/MarketingSection';
 import { marketingHomeMeta } from '@/lib/marketing/content';
 import { dccHomeMissionHeadline, dccHomeOrgLine, dccHomePositioning } from '@/lib/marketing/dcc-pilot-home-content';
+import { HomeLivingNetworkTeaserClient } from '@/components/marketing/HomeLivingNetworkTeaserClient';
 
 const CdcHeroVisual = dynamic(
   () =>
@@ -39,19 +40,6 @@ const ArtistProductionPromiseBand = dynamic(
 const HomeBelowFoldHero = dynamic(
   () => import('@/components/marketing/HomeBelowFoldHero').then((m) => m.HomeBelowFoldHero),
   { ssr: true }
-);
-
-const HomeLivingNetworkTeaser = dynamic(
-  () => import('@/components/marketing/HomeLivingNetworkTeaser').then((m) => m.HomeLivingNetworkTeaser),
-  {
-    ssr: false,
-    loading: () => (
-      <div
-        className="min-h-[280px] border-b border-[var(--cdc-border)] bg-neutral-950"
-        aria-hidden
-      />
-    ),
-  }
 );
 
 const HomeCulturalNowBand = dynamic(
@@ -124,7 +112,7 @@ export default function MarketingHomePage() {
 
       <HomeCulturalNowBand />
 
-      <HomeLivingNetworkTeaser />
+      <HomeLivingNetworkTeaserClient />
 
     </>
   );

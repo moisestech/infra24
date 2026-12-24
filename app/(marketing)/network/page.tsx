@@ -1,17 +1,9 @@
 import type { Metadata } from 'next'
-import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { UserPlus } from 'lucide-react'
 import { dccSiteMeta } from '@/lib/marketing/content'
 import { EraPill } from '@/components/era/EraPill'
-
-const NetworkGraph = dynamic(
-  () => import('@/components/marketing/dcc-network/NetworkGraphClient'),
-  {
-    ssr: false,
-    loading: () => <div className="min-h-[480px] animate-pulse rounded-xl bg-neutral-100 dark:bg-neutral-800" />,
-  }
-)
+import NetworkGraphNoSsr from '@/components/marketing/dcc-network/NetworkGraphNoSsr'
 
 export const metadata: Metadata = {
   title: 'Network',
@@ -98,7 +90,7 @@ export default function DccNetworkPage() {
           <Link href="/network/community" className="rounded-full border border-white/40 px-5 py-2.5 text-sm font-medium hover:bg-white/10">Community Atlas ↗</Link>
         </div>
       </section>
-      <NetworkGraph />
+      <NetworkGraphNoSsr />
     </div>
   )
 }

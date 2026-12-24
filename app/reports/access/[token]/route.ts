@@ -11,10 +11,10 @@ function failClosed() {
   return clearReportCookie(response)
 }
 
-export async function GET(_request: NextRequest, _context: { params: { token: string } }) {
+export async function GET(_request: NextRequest, _context: { params: Promise<{ token: string }> }) {
   return failClosed()
 }
 
-export async function POST(_request: NextRequest, _context: { params: { token: string } }) {
+export async function POST(_request: NextRequest, _context: { params: Promise<{ token: string }> }) {
   return failClosed()
 }

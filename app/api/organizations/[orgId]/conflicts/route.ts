@@ -3,10 +3,8 @@ import { conflictDetectionService } from '@/lib/conflict-detection'
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: { orgId: string } }
-) {
+export async function GET(request: NextRequest, props: { params: Promise<{ orgId: string }> }) {
+  const params = await props.params;
   try {
     console.log('🔍 Conflicts API: Starting GET request')
     console.log('🔍 Conflicts API: orgId =', params.orgId)
@@ -43,10 +41,8 @@ export async function GET(
   }
 }
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: { orgId: string } }
-) {
+export async function POST(request: NextRequest, props: { params: Promise<{ orgId: string }> }) {
+  const params = await props.params;
   try {
     console.log('🔍 Conflicts API: Starting POST request')
     console.log('🔍 Conflicts API: orgId =', params.orgId)

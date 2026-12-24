@@ -97,7 +97,7 @@ describe('legacy tenant boundaries', () => {
     const params = { params: Promise.resolve({ orgId }) }
     const responses = await Promise.all([
       listLegacyBookings(req),
-      createResource(write(), { params: { orgId } }),
+      createResource(write(), { params: Promise.resolve({ orgId }) }),
       listFullResources(req, params),
       createFullResource(write(), params),
       listSubmissions(req, params),
