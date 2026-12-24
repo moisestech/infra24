@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 import { getSupabaseAdmin } from '@/lib/supabase'
+import { requireOrganizationStaff } from '@/lib/security/require-organization-staff'
 
 export const dynamic = 'force-dynamic';
 
@@ -39,6 +40,13 @@ export async function GET(
     if (surveyError || !survey) {
       console.log('❌ Survey not found:', surveyError)
       return NextResponse.json({ error: 'Survey not found' }, { status: 404 })
+    }
+
+    if (survey.is_public !== true) {
+      const access = await requireOrganizationStaff(survey.organization_id)
+      if (!access.ok) {
+        return NextResponse.json({ error: access.error }, { status: access.status })
+      }
     }
 
     console.log('✅ Found survey:', survey.title)

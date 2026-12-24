@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import fs from 'fs'
 import path from 'path'
+import { optionalOrganizationStaff } from '@/lib/security/optional-organization-staff'
+import { isPublicWorkshop } from '@/lib/security/public-workshop'
 
 export const dynamic = 'force-dynamic';
 
@@ -18,11 +20,16 @@ export async function GET(
     // Get workshop and chapter info
     const { data: workshop, error: workshopError } = await supabase
       .from('workshops')
-      .select('id, title, organization_id')
+      .select('id, title, organization_id, status, is_public, is_active')
       .eq('id', workshopId)
       .single()
 
     if (workshopError || !workshop) {
+      return NextResponse.json({ error: 'Workshop not found' }, { status: 404 })
+    }
+
+    const staff = await optionalOrganizationStaff(workshop.organization_id)
+    if (!staff.ok && !isPublicWorkshop(workshop)) {
       return NextResponse.json({ error: 'Workshop not found' }, { status: 404 })
     }
 

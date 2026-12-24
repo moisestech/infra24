@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { auth } from '@clerk/nextjs/server';
+import { requireOrganizationStaff } from '@/lib/security/require-organization-staff';
 
 export const dynamic = 'force-dynamic';
 
@@ -60,8 +61,29 @@ export async function POST(request: NextRequest) {
       description,
       category,
       templateSchema,
-      isPublic = false
+      isPublic = false,
+      organizationId,
+      organization_id,
+      orgId
     } = body;
+    let staffOrgId = organizationId || organization_id || orgId;
+    if (!staffOrgId) {
+      const supabaseAdmin = getSupabaseAdmin();
+      const { data: staffMemberships } = await supabaseAdmin
+        .from('org_memberships')
+        .select('org_id, role')
+        .eq('clerk_user_id', userId)
+        .eq('is_active', true);
+      const staffOrgs = (staffMemberships || [])
+        .filter((membership) => ['org_admin', 'super_admin', 'moderator', 'admin', 'manager', 'owner'].includes(membership.role))
+        .map((membership) => membership.org_id)
+        .filter((orgId, index, all) => all.indexOf(orgId) === index);
+      if (staffOrgs.length === 1) staffOrgId = staffOrgs[0];
+    }
+    const access = await requireOrganizationStaff(staffOrgId);
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status });
+    }
 
     if (!name || !category || !templateSchema) {
       return NextResponse.json({ 

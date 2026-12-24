@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { workshopMarketingSlugLookupKeys } from '@/lib/workshops/workshop-metadata-slug-aliases'
+import { optionalOrganizationStaff } from '@/lib/security/optional-organization-staff'
+import { isPublicWorkshop, toPublicWorkshop } from '@/lib/security/public-workshop'
 
 export const dynamic = 'force-dynamic'
 
@@ -49,7 +51,15 @@ export async function GET(
       return NextResponse.json({ error: 'Workshop not found' }, { status: 404 })
     }
 
-    return NextResponse.json({ success: true, data: workshop })
+    const staff = await optionalOrganizationStaff(org.id)
+    if (staff.ok) {
+      return NextResponse.json({ success: true, data: workshop })
+    }
+    if (!isPublicWorkshop(workshop)) {
+      return NextResponse.json({ error: 'Workshop not found' }, { status: 404 })
+    }
+
+    return NextResponse.json({ success: true, data: toPublicWorkshop(workshop) })
   } catch (e) {
     console.error(e)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
