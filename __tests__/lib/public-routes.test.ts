@@ -44,6 +44,17 @@ describe('isPublicRoute', () => {
     expect(isPublicRoute('/make')).toBe(true)
   })
 
+  it('keeps the DCC Passport welcome journey public without sign-in', () => {
+    expect(isPublicRoute('/passport')).toBe(true)
+    expect(isPublicRoute('/passport/home')).toBe(true)
+    expect(isPublicRoute('/passport/learn')).toBe(true)
+    expect(isPublicRoute('/passport/me')).toBe(true)
+    expect(isPublicRoute('/passport/feedback')).toBe(true)
+    expect(isPublicRoute('/api/dcc/passport/feedback')).toBe(false)
+    expect(isPublicRoute('/api/dcc/passport')).toBe(false)
+    expect(isPublicRoute('/api/dcc/passport/public')).toBe(true)
+  })
+
   it('keeps other DCC culture marketing pages public without sign-in', () => {
     expect(isPublicRoute('/programs')).toBe(true)
     expect(isPublicRoute('/programs/art-fairs/clandestine-art-fair-2026')).toBe(true)

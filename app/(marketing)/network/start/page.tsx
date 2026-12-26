@@ -7,6 +7,7 @@ export const metadata: Metadata = {
 }
 
 const entries = [
+  { href: '/passport', title: 'Start your Passport', text: 'A short welcome, verified sign-in, interests and a private home. Profile details stay optional.' },
   { href: '/network/community', title: 'Explore the Atlas', text: 'Browse the graph or its profile list. Example profiles and local Passport previews are labeled; live listing depends on review and explicit permission.' },
   { href: '/fabricate', title: 'Make something', text: 'Start with a file, a question, or an idea that needs guidance. Submit an inquiry to work out scope and next steps.' },
   { href: '/journal', title: 'Read and return', text: 'Explore DCC’s published writing. A dedicated Signal catch-up archive is being prepared.' },

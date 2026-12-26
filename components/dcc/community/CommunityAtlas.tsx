@@ -212,10 +212,10 @@ export function CommunityAtlas() {
               className="inline-flex items-center gap-2 rounded-full bg-[var(--dn-accent)] px-5 py-3 text-sm font-semibold text-[color:var(--dn-accent-ink)] transition hover:bg-[var(--dn-accent-hover)]">
               <UserRoundPlus size={17} /> Add your profile
             </button>
-            <button type="button" onClick={() => setShowPassport(true)}
+            <Link href="/passport"
               className="rounded-full border border-[color:var(--dn-line)] px-5 py-3 text-sm text-[color:var(--dn-muted)] transition hover:border-[color:var(--dn-line-strong)]">
               Your Passport
-            </button>
+            </Link>
           </div>
         </header>
 
@@ -359,10 +359,10 @@ export function CommunityAtlas() {
             {passport ? <p className="mt-4 text-xs text-[color:var(--dn-link)]">Draft for {passport.name} · {passport.interests.length} interests saved in this browser</p> : null}
           </div>
           <div className="flex flex-wrap gap-3">
-            <button type="button" onClick={() => setShowPassport(true)}
+            <Link href="/passport"
               className="rounded-full border border-[color:var(--dn-line)] px-5 py-3 text-sm text-[color:var(--dn-ink)] hover:border-[color:var(--dn-line-strong)]">
               {passport ? 'Edit Passport' : 'Start Passport'}
-            </button>
+            </Link>
             <button type="button" onClick={() => setShowProfileForm(true)}
               className="rounded-full bg-[var(--dn-accent)] px-5 py-3 text-sm font-semibold text-[color:var(--dn-accent-ink)] hover:bg-[var(--dn-accent-hover)]">
               Add public profile

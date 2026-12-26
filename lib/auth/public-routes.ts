@@ -68,6 +68,7 @@ export function isPublicRoute(rawPathname: string): boolean {
 
   const publicRoutes = [
     '/network',
+    '/passport',
     '/sign-in',
     '/sign-up',
     '/api/webhooks/clerk',
@@ -131,6 +132,7 @@ export function isPublicRoute(rawPathname: string): boolean {
     '/backoffice',
     '/fabricators',
     '/dashboard/ceo',
+    '/api/dcc/passport/public',
     '/api/dcc/atlas/intake',
     '/api/dcc/make',
     '/api/dcc/fabricate',
