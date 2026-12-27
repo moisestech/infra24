@@ -51,7 +51,7 @@ export function PassportHome() {
         <div className={styles.hint} role="status">
           <p>Hint: open Learn for workshops and resources, or Passport to add a website.</p>
           <button type="button" className={styles.secondary} onClick={() => {
-            save({ tooltipDismissed: [...record.tooltipDismissed, 'home'] })
+            void save({ tooltipDismissed: [...record.tooltipDismissed, 'home'] })
           }}>Dismiss hint</button>
           <button type="button" className={styles.secondary} onClick={() => {
             void capturePassportEvent('passport_tooltip_opened', { help_mode: record.helpMode || '' }, user?.id)
@@ -116,7 +116,7 @@ export function PassportHome() {
               <p>{item.title}</p>
               <div className={styles.footerBar}>
                 <Link className={styles.secondary} href={item.href}>Open Passport</Link>
-                <button type="button" className={styles.secondary} onClick={() => save({ dismissedMilestones: [...record.dismissedMilestones, item.id] })}>Dismiss</button>
+                <button type="button" className={styles.secondary} onClick={() => { void save({ dismissedMilestones: [...record.dismissedMilestones, item.id] }) }}>Dismiss</button>
               </div>
             </article>
           ))}
@@ -132,15 +132,21 @@ export function PassportHome() {
               <button type="button" className={styles.primary} onClick={() => setTourIndex(tourIndex + 1)}>Next</button>
             ) : (
               <button type="button" className={styles.primary} onClick={() => {
-                save({ tourCompleted: true })
+                void save({ tourCompleted: true }).then((saved) => {
+                  if (saved.persisted) {
+                    void capturePassportEvent('passport_tour_completed', { help_mode: 'tour', persistence: 'server' }, user?.id)
+                  }
+                })
                 setTourIndex(null)
-                void capturePassportEvent('passport_tour_completed', { help_mode: 'tour' }, user?.id)
               }}>Finish tour</button>
             )}
             <button type="button" className={styles.secondary} onClick={() => {
-              save({ tourSkipped: true })
+              void save({ tourSkipped: true }).then((saved) => {
+                if (saved.persisted) {
+                  void capturePassportEvent('passport_tour_skipped', { help_mode: 'tour', persistence: 'server' }, user?.id)
+                }
+              })
               setTourIndex(null)
-              void capturePassportEvent('passport_tour_skipped', { help_mode: 'tour' }, user?.id)
             }}>Skip tour</button>
           </div>
         </div>

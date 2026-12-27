@@ -11,7 +11,9 @@ export function getClerkAuthorizedParties(): string[] {
     parties.add('http://localhost:3000')
     parties.add('http://localhost:3024')
     parties.add('http://localhost:3025')
+    parties.add('http://localhost:3035')
     parties.add('http://127.0.0.1:3000')
+    parties.add('http://127.0.0.1:3035')
     parties.add('http://dminti.localhost:3000')
     parties.add('http://dminti.localhost:3024')
   }

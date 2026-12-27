@@ -4,6 +4,7 @@ import {
   PRIVATE_HEADERS,
   PassportAccessError,
   listStewardReviewQueue,
+  requestPassportTenant,
 } from '@/lib/dcc/passport/store'
 
 export const dynamic = 'force-dynamic'
@@ -16,7 +17,7 @@ export async function GET(request: NextRequest) {
   try {
     const { userId } = await auth()
     if (!userId) return json({ error: 'sign_in_required' }, 401)
-    const tenant = request.nextUrl.searchParams.get('tenant') === 'lab' ? 'lab' : 'dcc'
+    const tenant = requestPassportTenant(request)
     const queue = await listStewardReviewQueue(userId, tenant)
     return json({ queue }, 200)
   } catch (error) {

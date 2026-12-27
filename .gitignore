@@ -92,6 +92,8 @@ dist
 assets/
 
 public
+!app/**/public/
+!app/**/public/**
 !public/docs/
 !public/docs/**
 !public/marketing/edgezones/

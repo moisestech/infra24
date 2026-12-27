@@ -9,8 +9,8 @@ Reuse existing nodes if they appear later. Do not duplicate GitHub implementatio
 1. Passport product principles — Apple-like onboarding, ages 20–70, private by default, DCC first.
 2. Progressive onboarding — Welcome → identity → interests → optional help → home, under two minutes.
 3. Institutional architecture — one Passport identity, separate memberships, shared backend contracts.
-4. Early-access cohort — ten named candidates; Katie, Augusto and Batche unresolved.
-5. Resource curation — 36 candidate resources; live URL verification incomplete.
+4. Early-access cohort — ten founder-confirmed identities; nine People records and one prospect-only candidate, Elise Lopez. Incorrect provisional names Adrian Roche and Batche are retired. See `docs/dcc/passport/PA07-SEED-PREP.md`.
+5. Resource curation — 36 candidate resources. PA08 rechecked Blender, Rhizome, Pure Data and Media Art Net. Media Art Net remains unavailable from this environment.
 6. Consent and introductions — human review, mutual consent, no automated outreach.
 7. Product analytics — PostHog project DCC Miami `199174`; Passport events proposed; session recording off.
 8. Engineering WIP — seven open PRs already exceed the proposed five-slot cap.

@@ -21,6 +21,7 @@ describe('DCC Passport early access', () => {
     expect(isPublicRoute('/api/dcc/passport')).toBe(false)
     expect(isPublicRoute('/api/dcc/passport/members')).toBe(false)
     expect(isPublicRoute('/api/dcc/passport/public')).toBe(true)
+    expect(isPublicRoute('/api/dcc/passport/steward')).toBe(false)
   })
 
   it('rejects another owner and keeps publication private without consent', () => {
@@ -59,7 +60,25 @@ describe('DCC Passport early access', () => {
 
   it('keeps unresolved cohort identities unresolved and milestones dismissible', () => {
     expect(PA05_COHORT).toHaveLength(10)
-    expect(PA05_COHORT.filter((person) => person.identityStatus === 'unresolved').map((person) => person.id)).toEqual(['batche', 'katie', 'augusto'])
+    expect(PA05_COHORT.filter((person) => person.identityStatus === 'unresolved')).toEqual([])
+    expect(PA05_COHORT.map((person) => person.id)).toEqual([
+      'fabiola-larios',
+      'angelo-caruso',
+      'dimitry-chamy',
+      'adriennerose-gionta',
+      'valentina-echeverry',
+      'katie-burge',
+      'josh-eisenberg',
+      'alian-rives',
+      'augusto-esquivel',
+      'elise-lopez',
+    ])
+    expect(PA05_COHORT.some((person) => person.id === 'adrian-roche' || person.id === 'batche')).toBe(false)
+    expect(PA05_COHORT.every((person) => person.memberDeclaredInterests.length === 0)).toBe(true)
+    expect(PA05_COHORT.find((person) => person.id === 'alian-rives')?.resourceIds).toEqual(['sfpc', 'rhizome-artbase', 'eai-collection'])
+    expect(PA05_COHORT.find((person) => person.id === 'josh-eisenberg')?.researchDerivedInterests).toEqual(['image-sound', 'interactive'])
+    expect(PA05_COHORT.find((person) => person.id === 'valentina-echeverry')?.researchDerivedInterests).toEqual(['making', 'interactive'])
+    expect(PA05_COHORT.find((person) => person.id === 'adriennerose-gionta')?.researchDerivedInterests).toEqual(['interactive', 'culture'])
     const record = emptyPassport('user_a')
     expect(progressiveMilestones(record).map((item) => item.id)).toEqual(['website', 'project', 'offer', 'need'])
     record.dismissedMilestones = ['website']

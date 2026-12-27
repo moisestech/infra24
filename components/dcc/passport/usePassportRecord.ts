@@ -11,6 +11,11 @@ import {
 
 type ServerProfile = PassportRecord & { revision?: number }
 
+export type PassportSaveResult = {
+  record: PassportRecord | null
+  persisted: boolean
+}
+
 function toSaveBody(record: PassportRecord, revision: number) {
   return {
     revision,
@@ -51,6 +56,7 @@ export function usePassportRecord() {
     if (!isLoaded) return
     if (!ownerId) {
       setRecord(null)
+      setPersistence('draft')
       return
     }
 
@@ -59,6 +65,7 @@ export function usePassportRecord() {
     if (draft) {
       setRecord(draft)
       recordRef.current = draft
+      setPersistence('draft')
     }
 
     async function load() {
@@ -103,9 +110,9 @@ export function usePassportRecord() {
     return () => { cancelled = true }
   }, [isLoaded, ownerId, user?.firstName, user?.lastName])
 
-  const save = useCallback(async (patch: Partial<PassportRecord>) => {
+  const save = useCallback(async (patch: Partial<PassportRecord>): Promise<PassportSaveResult> => {
     const current = recordRef.current
-    if (!current) return null
+    if (!current) return { record: null, persisted: false }
     const next = { ...current, ...patch, ownerId: current.ownerId, version: 1 as const }
     writePassport(next)
     setRecord(next)
@@ -118,7 +125,7 @@ export function usePassportRecord() {
       })
       if (!response.ok) {
         setPersistence('draft')
-        return next
+        return { record: next, persisted: false }
       }
       const body = await response.json() as { revision?: number; profile?: ServerProfile }
       if (typeof body.revision === 'number') {
@@ -131,13 +138,13 @@ export function usePassportRecord() {
         setRecord(restored)
         recordRef.current = restored
         setPersistence('server')
-        return restored
+        return { record: restored, persisted: true }
       }
       setPersistence('server')
-      return next
+      return { record: next, persisted: true }
     } catch {
       setPersistence('draft')
-      return next
+      return { record: next, persisted: false }
     }
   }, [])
 

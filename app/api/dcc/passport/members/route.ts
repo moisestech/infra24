@@ -3,7 +3,8 @@ import {
   PRIVATE_HEADERS,
   PassportAccessError,
   listMembersVisibleProfiles,
-  memberPassportContext,
+  memberDirectoryContext,
+  requestPassportTenant,
 } from '@/lib/dcc/passport/store'
 
 export const dynamic = 'force-dynamic'
@@ -14,8 +15,8 @@ function json(body: Record<string, unknown>, status: number) {
 
 export async function GET(request: NextRequest) {
   try {
-    const tenant = request.nextUrl.searchParams.get('tenant') === 'lab' ? 'lab' : 'dcc'
-    const { binding } = await memberPassportContext(tenant)
+    const tenant = requestPassportTenant(request)
+    const { binding } = await memberDirectoryContext(tenant)
     const profiles = await listMembersVisibleProfiles(binding, tenant)
     return json({ profiles }, 200)
   } catch (error) {

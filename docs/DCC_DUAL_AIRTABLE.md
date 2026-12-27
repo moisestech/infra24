@@ -3,7 +3,9 @@
 | Base | ID | Role |
 |------|-----|------|
 | **LIFE OS** | `apprswzWnLrHBwFcx` | Engineering / strategy backlog. Agents claim tasks and write Deployed / PR URL. |
-| **DCC OS** | `appWoYBRdklcz2RJH` | Staff product data (Machines, Services, Jobs, CRM People, Programming, …). |
+| **DCC CRM** | `appWj8TFiOqUyQUfM` | Live DCC People, Network Prospects, and current CRM operational records. |
+| **DCC OS** | `appWoYBRdklcz2RJH` | Documented staff-product default for Machines, Services, Jobs and older CRM table IDs. Current local PAT cannot read this base. |
+| **INFRA24 CRM** | `appYhQ7Hs6s5tFnZB` | Separate four-table CRM base. Not the live DCC People authority. |
 
 Do **not** treat DCC Jobs as the coding backlog.
 

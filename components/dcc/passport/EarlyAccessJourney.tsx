@@ -48,21 +48,26 @@ export function EarlyAccessJourney() {
   }
 
   async function completeInterests() {
-    void save({ interests })
-    await capturePassportEvent('passport_onboarding_step_completed', { onboarding_step: 'interests' }, user?.id)
+    const saved = await save({ interests })
+    await capturePassportEvent('passport_onboarding_step_completed', {
+      onboarding_step: 'interests',
+      persistence: saved.persisted ? 'server' : 'draft',
+    }, user?.id)
     setStep('help')
   }
 
   async function finish(mode: HelpMode | null) {
     const chosen = mode ?? 'independent'
-    await save({
+    const saved = await save({
       interests,
       helpMode: chosen,
       completedAt: new Date().toISOString(),
       tourSkipped: chosen !== 'tour',
     })
-    await capturePassportEvent('passport_help_mode_selected', { help_mode: chosen, onboarding_step: 'help' }, user?.id)
-    await capturePassportEvent('passport_onboarding_completed', { help_mode: chosen, onboarding_step: 'help' }, user?.id)
+    if (saved.persisted) {
+      await capturePassportEvent('passport_help_mode_selected', { help_mode: chosen, onboarding_step: 'help', persistence: 'server' }, user?.id)
+      await capturePassportEvent('passport_onboarding_completed', { help_mode: chosen, onboarding_step: 'help', persistence: 'server' }, user?.id)
+    }
     router.push('/passport/home')
   }
 

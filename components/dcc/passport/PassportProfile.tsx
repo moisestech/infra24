@@ -34,13 +34,13 @@ export function PassportProfile() {
       return
     }
     const visibility: PassportVisibility = draft.publicationConsent ? draft.visibility : (draft.visibility === 'public' ? 'private' : draft.visibility)
-    await save({ ...draft, website, visibility, publicationConsent: draft.publicationConsent && visibility === 'public' })
-    const confirmed = await fetch('/api/dcc/passport', { cache: 'no-store' })
-    const durable = confirmed.ok
-    setStatus(durable
+    const saved = await save({ ...draft, website, visibility, publicationConsent: draft.publicationConsent && visibility === 'public' })
+    setStatus(saved.persisted
       ? 'Saved to your private Passport. Public listing still requires explicit consent and review.'
       : 'Saved as a local draft. Server membership storage is not available yet.')
-    await capturePassportEvent('passport_profile_saved', { help_mode: draft.helpMode || '', persistence: durable ? 'server' : 'draft' }, user?.id)
+    if (saved.persisted) {
+      await capturePassportEvent('passport_profile_saved', { help_mode: draft.helpMode || '', persistence: 'server' }, user?.id)
+    }
   }
 
   return (
@@ -110,7 +110,7 @@ export function PassportProfile() {
         </label>
         <div className={styles.footerBar}>
           <button type="submit" className={styles.primary}>Save Passport</button>
-          <button type="button" className={styles.secondary} onClick={() => save({ tourCompleted: false, tourSkipped: false, helpMode: 'tour' })}>Restart tour</button>
+          <button type="button" className={styles.secondary} onClick={() => { void save({ tourCompleted: false, tourSkipped: false, helpMode: 'tour' }) }}>Restart tour</button>
           <SignOutButton>
             <button type="button" className={styles.secondary}>Sign out</button>
           </SignOutButton>

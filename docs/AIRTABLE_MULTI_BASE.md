@@ -142,5 +142,7 @@ See also `docs/AIRTABLE_BUDGET_AUDIT.md` if present for budget-specific notes.
 See [`docs/DCC_DUAL_AIRTABLE.md`](./DCC_DUAL_AIRTABLE.md) and [`docs/life-os/TASKS_SCHEMA.md`](./life-os/TASKS_SCHEMA.md).
 
 - **LIFE OS** (`apprswzWnLrHBwFcx`) — agent PM backlog (`lib/life-os/*`, `npm run life-os:*`)
-- **DCC OS** (`appWoYBRdklcz2RJH`) — staff product tables (`lib/dcc/machines.ts`, `services.ts`, `jobs.ts`, …) plus existing CRM / Network Builder env (`AIRTABLE_DCC_CRM_*`)
+- **DCC CRM** (`appWj8TFiOqUyQUfM`) — live People and Network Prospects authority
+- **DCC OS** (`appWoYBRdklcz2RJH`) — documented staff-product default (`lib/dcc/machines.ts`, `services.ts`, `jobs.ts`, …). Current local PAT cannot read this base.
+- **INFRA24 CRM** (`appYhQ7Hs6s5tFnZB`) — separate CRM base; not the live DCC People authority
 

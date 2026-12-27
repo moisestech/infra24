@@ -13,6 +13,21 @@ suite('PA06 durable Passport store', () => {
   })
 
   async function enroll(subject: string, tenant = 'dcc') {
+    if (tenant === 'lab') {
+      const bound = await pool.query<{ id: string }>(
+        'select public.dcc_bind_verified_clerk_member($1,$2,true) as id',
+        ['local-dev-instance', subject],
+      )
+      const id = bound.rows[0].id
+      await pool.query(
+        `insert into public.dcc_institutional_memberships (binding_id, tenant, state)
+         values ($1, 'lab', 'active')
+         on conflict (binding_id, tenant) do update
+           set state = 'active', updated_at = now()`,
+        [id],
+      )
+      return id
+    }
     const result = await pool.query<{ id: string }>(
       'select public.dcc_enroll_verified_clerk_member($1,$2,true,$3) as id',
       ['local-dev-instance', subject, tenant],
@@ -140,7 +155,10 @@ suite('PA06 durable Passport store', () => {
       `select d.display_name
          from public.dcc_member_profile_drafts d
          join public.dcc_institutional_memberships m on m.binding_id = d.binding_id
-        where m.tenant = 'lab' and d.visibility in ('members', 'public')`,
+        where m.tenant = 'lab'
+          and m.binding_id = $1
+          and d.visibility in ('members', 'public')`,
+      [labMember],
     )
     expect(labView.rows.map((row) => row.display_name)).toEqual(['Lab member'])
   })
