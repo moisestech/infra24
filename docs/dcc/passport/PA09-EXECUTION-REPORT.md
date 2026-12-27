@@ -194,11 +194,11 @@ feat(passport): secure tenant enrollment and preserve durable early-access candi
 Parent: `1dd6499eba84bce8bec8f776d7988dccbfa68a1a`  
 32 files, +1472/-83. Excluded `node_modules`, `.data/`, env files, and secrets.
 
-This report is a subsequent documentation file on the same branch.
+This report is a subsequent documentation commit on the same branch.
 
 ## 15. Remote push result and CI state
 
-**Verified.** Normal non-force push of `feat/dcc-passport-early-access-20261226` to `moisestech/infra24`. Remote SHA matches `a26b9ac86a95f2372e771d5c6418b579bcc11511`. `main` remains `72c4abbc7e2693f6e07cdf3cf9322cadf667d1af`. No PR was created. Archival refs were not pushed.
+**Verified.** Normal non-force push of `feat/dcc-passport-early-access-20261226` to `moisestech/infra24`. The reviewed code candidate `a26b9ac86a95f2372e771d5c6418b579bcc11511` was pushed first. This report was then committed and pushed on the same branch. `main` remains `72c4abbc7e2693f6e07cdf3cf9322cadf667d1af`. No PR was created. Archival refs were not pushed.
 
 Push side effects inspected before push:
 
@@ -209,9 +209,9 @@ Push side effects inspected before push:
 
 After push:
 
-- GitHub Actions did not start for the feature-branch push
-- Vercel created preview `dpl_GQG26DBQE6BwBZ4HyBd7YrzEJ7Ew`, target `preview`, status Ready
-- Preview URL: `https://infra24-buvp1aufk-moises-sanabrias-projects.vercel.app`
+- GitHub Actions did not start for either feature-branch push
+- Code candidate preview `dpl_GQG26DBQE6BwBZ4HyBd7YrzEJ7Ew` completed Ready at `https://infra24-buvp1aufk-moises-sanabrias-projects.vercel.app`
+- Docs commit preview completed Ready at `https://infra24-cjcd3r7yf-moises-sanabrias-projects.vercel.app`
 - Branch alias: `https://infra24-git-feat-dcc-passport-8b1986-moises-sanabrias-projects.vercel.app`
 - Production remains `dpl_GZmwVBiST3EUiNgmHJyQYU8UMmVy` on `main` `72c4abbc`
 
