@@ -1,51 +1,110 @@
 # PA09 hosted Passport migration packet
 
-Status: **provisional, rehearsed locally, not applied**. No hosted SQL was executed.
+Status: **catalog inspected, rehearsed locally, not ready to apply**. No hosted SQL was executed.
 
 Project: `gpprdwgyllgintrxekzg`  
-Inspected: 2026-12-26, read-only REST/OpenAPI. Supabase MCP authentication was skipped, so hosted grants, advisors, and live function bodies were not re-read through MCP.  
+Catalog inspection: ChatGPT Supabase connection, 2026-12-26 about 9:21 PM ET. Cursor Supabase MCP remained unauthenticated.  
+REST/OpenAPI recheck: 2026-12-26 PA10, service-role read only.  
 Local historical rehearsal: `127.0.0.1:55434/dcc_passport_pa09_hosted_rehearse`
 
-Do not reapply historical `202611*` files blindly. Those tables already exist on hosted.
+Catalog inspection, migration readiness, and authorization to apply are separate. A successful catalog dump does not make this packet ready to apply, and it does not authorize hosted SQL.
+
+Do not reapply historical `202611*` files. Those tables already exist on hosted, and their recorded versions are already in `supabase_migrations.schema_migrations`.
 
 ## Preconditions
 
 - Founder approval for hosted SQL.
-- Backup or point-in-time recovery confirmed for `gpprdwgyllgintrxekzg`.
+- A confirmed restore path for `gpprdwgyllgintrxekzg`. PA10 CLI read of `supabase backups list --project-ref gpprdwgyllgintrxekzg` returned `backups: []` and `pitr_enabled: false`. `walg_enabled` was true. No backup was created, and PITR was not enabled.
 - Confirm current hosted counts remain 0 for bindings, drafts, and grants.
+- Confirm ACLs on the nine DCC tables that were not in the ChatGPT core-table ACL dump.
 - Passport runtime still refuses non-localhost `DCC_PASSPORT_DATABASE_URL` until a later approved cutover.
 - No invitations, production deploy, or participant data load in this packet.
 
-## Hosted observation, 2026-12-26 PA09
+## Hosted observation, 2026-12-26 PA10
 
-Present:
+Independently retrieved by ChatGPT:
 
-| Object | Rows | Notes |
-| --- | --- | --- |
-| `dcc_platform_member_bindings` | 0 | unique Clerk binding table |
-| `dcc_member_profile_drafts` | 0 | historical columns only |
-| `dcc_member_publication_grants` | 0 | |
+- Name `infra24`, status `ACTIVE_HEALTHY`, PostgreSQL `17.4.1.074`, region `us-east-2`
+- No hosted writes
+
+Present public tables, all with RLS enabled, FORCE RLS disabled, and no RLS policies:
+
+- `dcc_clerk_event_receipts`
+- `dcc_event_mail_outbox`
+- `dcc_event_rsvp_tokens`
+- `dcc_event_rsvps`
+- `dcc_member_entry_attribution`
+- `dcc_member_profile_drafts`
+- `dcc_member_publication_audit`
+- `dcc_member_publication_grants`
+- `dcc_member_reconcile_jobs`
+- `dcc_member_reconcile_mutex`
+- `dcc_platform_member_bindings`
+- `dcc_public_sculpture_snapshots`
+
+Exact SQL counts:
+
+| Object | Rows |
+| --- | --- |
+| `dcc_platform_member_bindings` | 0 |
+| `dcc_member_profile_drafts` | 0 |
+| `dcc_member_publication_grants` | 0 |
+
+PA10 REST recheck matched those three counts and the three missing tables.
+
+Core-table ACL from ChatGPT: `postgres` and `service_role` only. Anonymous and authenticated SELECT false. Service-role SELECT true.
 
 Missing tables: `dcc_institutional_memberships`, `dcc_member_feedback`, `dcc_passport_steward_grants`.
 
-Missing RPCs: `dcc_save_owner_passport`, `dcc_request_owner_publication`, `dcc_enroll_verified_clerk_member`, `dcc_bind_verified_clerk_member`, `dcc_save_owner_passport_pa06`, `dcc_request_owner_publication_pa06`, `dcc_withdraw_owner_passport_pa06`, `dcc_save_member_feedback`.
+Present RPC: `dcc_withdraw_member_publication(p_binding uuid)`, returns `text`, PL/pgSQL, SECURITY DEFINER, empty `search_path`. ACL `postgres=X/postgres,service_role=X/postgres`. Anonymous EXECUTE false. Authenticated EXECUTE false. Service-role EXECUTE true.
 
-Present RPC: `dcc_withdraw_member_publication`.
+Live body locks the binding `FOR UPDATE`, raises `binding_missing` with SQLSTATE `23514` if absent, upserts the publication grant to `withdrawn`, clears `claim_token` and `approved_at`, sets the profile draft `public_request_state` to `withdrawal_requested`, clears disclosure version and request timestamp, inserts a withdrawal audit entry, and returns `withdrawn`. That matches the recovered function in `supabase/migrations/20261125205617_dcc_steward_publication_grants_20261125214000.sql`.
 
-Hosted draft columns currently: `binding_id`, `display_name`, `summary`, `practices`, `interests`, `public_links`, `revision`, `public_request_state`, `request_disclosure_version`, `public_requested_at`, `updated_at`.
+Missing RPCs: `dcc_save_owner_passport`, `dcc_request_owner_publication`, `dcc_bind_verified_clerk_member`, `dcc_enroll_verified_clerk_member`, `dcc_save_owner_passport_pa06`, `dcc_request_owner_publication_pa06`, `dcc_withdraw_owner_passport_pa06`, `dcc_save_member_feedback`.
+
+Hosted draft columns: `binding_id uuid NOT NULL`, `display_name text NOT NULL DEFAULT ''`, `summary text NOT NULL DEFAULT ''`, `practices jsonb NOT NULL DEFAULT '[]'`, `interests jsonb NOT NULL DEFAULT '[]'`, `public_links jsonb NOT NULL DEFAULT '[]'`, `revision integer NOT NULL DEFAULT 1`, `public_request_state text NOT NULL DEFAULT 'private'`, `request_disclosure_version text NULL`, `public_requested_at timestamptz NULL`, `updated_at timestamptz NOT NULL DEFAULT now()`.
+
+PA10 REST OpenAPI columns, not previously in the ChatGPT dump:
+
+- `dcc_platform_member_bindings`: `id`, `clerk_instance`, `clerk_user_id`, `state`, `verified_at`, `airtable_person_id`, `account_created_at`, `activated_at`, `created_at`, `updated_at`
+- `dcc_member_publication_grants`: `binding_id`, `airtable_person_id`, `slug`, `state`, `claim_token`, `claim_revision`, `consent_version`, `reviewer_subject`, `approved_at`, `updated_at`
+- `dcc_member_publication_audit`: `id`, `binding_id`, `action`, `revision`, `reviewer_subject`, `created_at`
+
+## Applied migration history
+
+`supabase_migrations.schema_migrations` exists. Recorded versions:
+
+| Version | Name | Embedded original timestamp |
+| --- | --- | --- |
+| `20261028225700` | `dcc_event_rsvp` | filename timestamp |
+| `20261029011652` | `dcc_event_atomic_mail` | filename timestamp |
+| `20261029014731` | `dcc_event_atomic_registration` | filename timestamp |
+| `20261124130727` | `dcc_platform_member_event_ledger_20261122220000` | `20261122220000` |
+| `20261124130801` | `dcc_private_profile_and_sculpture_snapshots_20261122233000` | `20261122233000` |
+| `20261124130802` | `dcc_member_reconciliation_queue_20261122235000` | `20261122235000` |
+| `20261124130804` | `dcc_member_entry_attribution_20261122235500` | `20261122235500` |
+| `20261125205617` | `dcc_steward_publication_grants_20261125214000` | `20261125214000` |
+
+The five `202611*` names embed earlier original timestamps. Those recovered files are already applied under the later recorded versions. Do not replay them.
+
+Not recorded, and still required:
+
+- `20261126021500_dcc_owner_passport_revision_cas.sql` — RPCs absent
+- `20261226180000_dcc_passport_pa06_durable_profile.sql` — tables, columns, and RPCs absent
+- `20261226190000_dcc_passport_pa09_tenant_enrollment.sql` — bind RPC absent; enroll RPC absent
 
 ## Ordered files
 
 Apply only the missing contracts, in this order:
 
 1. `supabase/migrations/20261126021500_dcc_owner_passport_revision_cas.sql`  
-   Creates `dcc_save_owner_passport` and `dcc_request_owner_publication`.
+   Creates `dcc_save_owner_passport` and `dcc_request_owner_publication`. Depends on hosted binding columns `state`, `verified_at`, `airtable_person_id` and draft column `public_request_state`.
 2. `supabase/migrations/20261226180000_dcc_passport_pa06_durable_profile.sql`  
-   Additive PA06 columns, memberships, steward grants, feedback, and PA06 RPCs.
+   Additive PA06 columns, memberships, steward grants, feedback, and PA06 RPCs. `dcc_withdraw_owner_passport_pa06` calls the existing hosted withdraw RPC, then sets draft visibility private, consent false, and `public_request_state` private.
 3. `supabase/migrations/20261226190000_dcc_passport_pa09_tenant_enrollment.sql`  
-   Splits Person binding from institutional membership. DCC remains the configured open-enrollment tenant. Lab enrollment is denied unless an active membership already exists.
+   Must follow PA06. PA06 creates `dcc_enroll_verified_clerk_member` with open enrollment for both `dcc` and `lab`. PA09 replaces that function, adds bind-only `dcc_bind_verified_clerk_member`, keeps DCC open enrollment, and denies lab enrollment unless an active membership already exists.
 
-Skip unless a later inspection shows they are actually absent:
+Skip:
 
 - `20261124130727_dcc_platform_member_event_ledger_20261122220000.sql`
 - `20261124130801_dcc_private_profile_and_sculpture_snapshots_20261122233000.sql`
@@ -53,11 +112,42 @@ Skip unless a later inspection shows they are actually absent:
 - `20261124130804_dcc_member_entry_attribution_20261122235500.sql`
 - `20261125205617_dcc_steward_publication_grants_20261125214000.sql`
 
+## Compatibility notes
+
+- Hosted withdrawal semantics stay in place. PA06 wraps them and then returns the draft to private.
+- Packet RPCs use `SECURITY DEFINER` and empty `search_path`, matching the live withdraw function.
+- Bind and enroll execute stay granted to `service_role` only.
+- New tables enable RLS and revoke `public`, `anon`, and `authenticated`. Fail-closed access is the ACL revoke, not a public policy. The twelve existing DCC tables already have RLS enabled and no policies.
+- Hosted draft `public_request_state` check currently allows `private`, `pending_review`, and `withdrawal_requested`. Packet files do not change that check.
+- `20261126021500` is not idempotent on function replace alone in the sense of a first create; `create or replace` makes a second apply safe after the first success.
+
+## Security advisors
+
+ChatGPT returned informational RLS-enabled-no-policy findings for the twelve public DCC tables. No other DCC-prefixed public object findings were returned.
+
+Project-wide findings, not remediated in this packet:
+
+- 94 RLS enabled without policies INFO
+- 1 security definer view ERROR: `public.announcements_feed`
+- 20 mutable function search path WARN
+- 17 anonymous GraphQL table exposure WARN
+- 17 authenticated GraphQL table exposure WARN
+- 1 anonymous security definer function executable WARN
+- 4 authenticated security definer function executable WARN
+- 1 vulnerable PostgreSQL version WARN
+
+Issue [#73](https://github.com/moisestech/infra24/issues/73) remains the existing gate: audit seven legacy public tables without RLS before DCC membership launch. It is adjacent to these advisor findings. It is not Passport apply authorization. Existing containment notes stay in `docs/security/ops-03-release-packets.md`. The `announcements_feed` finding belongs to that earlier containment work.
+
+Hosted PostgreSQL is `17.4.1.074`. The 2026-09-25 changelog describes a later 17.11 minor release. This packet does not upgrade Postgres.
+
+The 2026-04-28 changelog notes that new tables may not be exposed to the Data API automatically. Packet tables are intentionally unexposed to `anon` and `authenticated`.
+
 ## Provenance
 
 - Historical membership SQL recovered from closed-unmerged PRs #72 and #87.
 - PA06 durable profile recovered locally on checkpoint `1dd6499e`.
-- PA09 enrollment correction is new and required before any hosted enrollment path is enabled.
+- PA09 enrollment correction is required before any hosted enrollment path is enabled.
+- PA10 catalog evidence is the ChatGPT inspection plus the PA10 REST recheck.
 
 ## Authorization
 
@@ -75,7 +165,7 @@ Hosted member tables are empty, so additive columns default safely. No backfill 
 
 ## Backup
 
-Take a hosted backup or confirm PITR immediately before apply. Record backup id in the approval note.
+CLI read on 2026-12-26: no listed backups, PITR disabled. Take a hosted backup or confirm another restore path immediately before any later approved apply. Record the backup id in the approval note. Do not enable PITR from this packet.
 
 ## Rollback / forward recovery
 
@@ -83,7 +173,7 @@ Preferred recovery is forward-fix. If apply fails mid-file, restore from the pre
 
 ## Local rehearsal
 
-On 2026-12-26 the isolated database first received the historical hosted tables and RPCs, then the three packet files. A second apply was idempotent. Verification:
+On 2026-12-26 PA10 the isolated database `dcc_passport_pa09_hosted_rehearse` was rebuilt from the five historical Passport files, then received the three packet files. The RSVP tables recorded on hosted were not required for this Passport packet. A second apply was idempotent. Verification:
 
 - PA06 draft columns present
 - eight packet RPCs present, including `dcc_bind_verified_clerk_member`
@@ -91,6 +181,31 @@ On 2026-12-26 the isolated database first received the historical hosted tables 
 - DCC enroll succeeded for a synthetic subject
 - lab enroll raised `enrollment_not_allowed`
 - `anon` select on memberships was denied
+- hosted-style `dcc_withdraw_member_publication` set `public_request_state` to `withdrawal_requested`
+- `dcc_withdraw_owner_passport_pa06` then set visibility private, consent false, request state private, and grant `withdrawn`
+
+## Remaining SELECT-only queries
+
+ACL evidence is still missing for the nine DCC tables outside the three core tables, and for DCC functions other than withdraw. ChatGPT can run:
+
+```sql
+select c.relname, c.relrowsecurity, c.relforcerowsecurity,
+       pg_catalog.array_to_string(c.relacl, ',') as acl
+  from pg_class c
+  join pg_namespace n on n.oid = c.relnamespace
+ where n.nspname = 'public'
+   and c.relname like 'dcc_%'
+   and c.relkind = 'r'
+ order by 1;
+
+select p.proname, pg_get_function_identity_arguments(p.oid) as args,
+       p.prosecdef, p.proacl
+  from pg_proc p
+  join pg_namespace n on n.oid = p.pronamespace
+ where n.nspname = 'public'
+   and p.proname like 'dcc_%'
+ order by 1, 2;
+```
 
 ## Verification queries after hosted apply
 
@@ -134,6 +249,7 @@ select count(*) from public.dcc_member_profile_drafts;
 
 Expect PA06 columns present, eight RPCs present, RLS enabled, and member counts still 0 until an approved enrollment path is enabled.
 
-## Missing evidence
+## Readiness
 
-Supabase MCP remained unauthenticated after the founder skipped the authentication prompt. Hosted function bodies, grants, and advisors were not re-read through MCP. REST/OpenAPI confirmed table and RPC presence only. The packet stays provisional until that read-only MCP inspection succeeds or an equivalent hosted catalog dump is approved.
+Catalog inspection: received.  
+Migration readiness: not claimed. Backup restore path is unconfirmed, remaining ACL queries are outstanding, and hosted apply is unauthorized.

@@ -198,6 +198,50 @@ suite('PA09 tenant enrollment authorization', () => {
     expect(await memberships(subject)).toEqual([{ tenant: 'dcc', state: 'active' }])
   })
 
+  // PA10 diagnostic reproduction, not security acceptance: HTTP 409 still left an active DCC membership.
+  it('denies an unverified email and does not treat the session as a verified member', async () => {
+    const subject = `${stamp}_unverified`
+    clerkAuth.mockResolvedValue({ userId: subject })
+    clerkUser.mockResolvedValue({
+      id: subject,
+      primaryEmailAddressId: 'email_1',
+      emailAddresses: [{ id: 'email_1', verification: { status: 'unverified' } }],
+    })
+    const owner = await getOwner()
+    expect(owner.status).toBe(409)
+    expect(await owner.json()).toEqual({ error: 'verify_account_first' })
+    const binding = await pool.query<{ state: string }>(
+      `select state from public.dcc_platform_member_bindings
+        where clerk_instance = 'local-dev-instance' and clerk_user_id = $1`,
+      [subject],
+    )
+    expect(binding.rows[0]?.state).toBe('pending_verification')
+    expect(await memberships(subject)).toEqual([{ tenant: 'dcc', state: 'active' }])
+  })
+
+  // PA10 diagnostic reproduction, not security acceptance: owner GET returned 200 after DCC withdrawal.
+  it('records owner and directory behavior after DCC membership is withdrawn', async () => {
+    const subject = `${stamp}_withdrawn_membership`
+    await signIn(subject)
+    const enrolled = await getOwner()
+    expect(enrolled.status).toBe(200)
+    await pool.query(
+      `update public.dcc_institutional_memberships m
+          set state = 'withdrawn', updated_at = now()
+         from public.dcc_platform_member_bindings b
+        where m.binding_id = b.id
+          and b.clerk_user_id = $1
+          and m.tenant = 'dcc'`,
+      [subject],
+    )
+    const owner = await getOwner()
+    const members = await getMembers(request('/api/dcc/passport/members'))
+    expect(members.status).toBe(403)
+    expect(await members.json()).toEqual({ error: 'tenant_membership_required' })
+    expect(await memberships(subject)).toEqual([{ tenant: 'dcc', state: 'withdrawn' }])
+    expect(owner.status).toBe(200)
+  })
+
   it('repeats DCC enrollment idempotently and keeps steward grants explicit', async () => {
     const subject = `${stamp}_repeat`
     await signIn(subject)
