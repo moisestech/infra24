@@ -54,7 +54,9 @@
     "network-builder:schema-gap": "npx tsx scripts/tools/network-builder-schema-gap-report.ts",
     "life-os:discover": "npx tsx scripts/tools/life-os-tasks.ts discover",
     "life-os:list": "npx tsx scripts/tools/life-os-tasks.ts list",
-    "life-os:tasks": "npx tsx scripts/tools/life-os-tasks.ts"
+    "life-os:tasks": "npx tsx scripts/tools/life-os-tasks.ts",
+    "edu-library:build": "tsx scripts/edu-library/generate.ts",
+    "edu-library:serve": "node scripts/edu-library/serve.mjs"
   },
   "dependencies": {
     "@azure/msal-node": "^3.8.0",

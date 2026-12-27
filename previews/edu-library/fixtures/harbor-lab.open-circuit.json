@@ -1,0 +1,131 @@
+{
+  "schemaVersion": "edu-library.v1",
+  "tenantSlug": "harbor-lab",
+  "tenantName": "Harbor Lab",
+  "courseId": "open-circuit",
+  "courseTitle": "Open Circuit Studio",
+  "courseSummary": "A synthetic 90-minute studio lesson for local review. No partner curriculum is included.",
+  "rights": {
+    "holder": "AI24 synthetic fixture",
+    "license": "Local review only; not for publication",
+    "provenance": "Independently authored EDU library fixture, December 2026"
+  },
+  "accessible": {
+    "language": "en",
+    "textAlternative": "Week 1 lesson outline, objectives, timed segments, and learner resources"
+  },
+  "weeks": [
+    {
+      "week": 1,
+      "title": "Observe, try, and record",
+      "durationMinutes": 90,
+      "objectives": [
+        "Name one design question before using a tool",
+        "Describe a simple model of how a generative tool produces an output",
+        "Record a first change in a local notebook or text file"
+      ],
+      "releaseStatus": "published",
+      "privateNotes": "PRIVATE_NOTE_HARBOR_LAB_WEEK_01 do not publish",
+      "sources": ["PRIVATE_SOURCE_HARBOR_LAB_WEEK_01"],
+      "segments": [
+        {
+          "id": "design-challenge",
+          "title": "Design challenge",
+          "minutes": 10,
+          "learnerSummary": "Read the studio prompt and write one question you want the session to answer."
+        },
+        {
+          "id": "tool-fundamentals",
+          "title": "Tool fundamentals",
+          "minutes": 15,
+          "learnerSummary": "Review the shared vocabulary for inputs, outputs, and human checks."
+        },
+        {
+          "id": "lab-exploration",
+          "title": "Lab exploration",
+          "minutes": 15,
+          "learnerSummary": "Walk the room map and note which stations are available today."
+        },
+        {
+          "id": "version-intro",
+          "title": "Version history intro",
+          "minutes": 15,
+          "learnerSummary": "See a before-and-after text file and name what changed."
+        },
+        {
+          "id": "version-practice",
+          "title": "Hands-on recording",
+          "minutes": 20,
+          "learnerSummary": "Edit a sample README and keep a paper or local note of the change."
+        },
+        {
+          "id": "team-formation",
+          "title": "Team formation",
+          "minutes": 10,
+          "learnerSummary": "Choose a role card: maker, recorder, or checker."
+        },
+        {
+          "id": "reflection",
+          "title": "Reflection",
+          "minutes": 5,
+          "learnerSummary": "Write one sentence about what you would try next."
+        }
+      ]
+    },
+    {
+      "week": 2,
+      "title": "DRAFT_WEEK_TWO_TITLE_MUST_NOT_LEAK",
+      "durationMinutes": 90,
+      "objectives": ["DRAFT_WEEK_TWO_OBJECTIVE_MUST_NOT_LEAK"],
+      "releaseStatus": "draft",
+      "privateNotes": "PRIVATE_NOTE_HARBOR_LAB_WEEK_02",
+      "segments": [
+        {
+          "id": "draft-only",
+          "title": "DRAFT_WEEK_TWO_SEGMENT",
+          "minutes": 90,
+          "learnerSummary": "DRAFT_WEEK_TWO_BODY_MUST_NOT_LEAK"
+        }
+      ]
+    }
+  ],
+  "resources": [
+    {
+      "id": "week-01-printable",
+      "title": "Week 1 printable outline",
+      "accessibleName": "Week 1 printable lesson outline for Open Circuit Studio",
+      "kind": "printable",
+      "audience": "learner",
+      "releaseStatus": "published",
+      "version": "1.0.0",
+      "hash": "7464645b2cc2b2684e7cb69a1151e36bfdf98dd0730234756d49cfd030178ad3",
+      "href": "print/week-01-outline.html"
+    },
+    {
+      "id": "week-01-pdf",
+      "title": "Week 1 PDF packet",
+      "accessibleName": "Week 1 PDF packet, currently unavailable",
+      "kind": "pdf",
+      "audience": "learner",
+      "releaseStatus": "published",
+      "version": "1.0.0",
+      "hash": "d7d35fd2b88ed087ae29b601525955e5d5e414d20ee6295a8ff4ea6d8cd8f705",
+      "href": null
+    },
+    {
+      "id": "week-01-facilitator-guide",
+      "title": "Week 1 facilitator guide",
+      "accessibleName": "Instructor-only facilitator guide",
+      "kind": "guide",
+      "audience": "instructor",
+      "releaseStatus": "restricted",
+      "version": "1.0.0",
+      "hash": "f81c39c753aac8cdc3d1828f0636e3005f967a6b96c18c411327650adefe34af",
+      "href": "print/facilitator-guide.html"
+    }
+  ],
+  "facilitatorGuide": {
+    "title": "RESTRICTED_FACILITATOR_GUIDE_HARBOR_LAB",
+    "body": "RESTRICTED_FACILITATOR_GUIDE_HARBOR_LAB instructor timing notes"
+  }
+}
