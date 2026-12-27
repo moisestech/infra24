@@ -1,0 +1,129 @@
+{
+  "schemaVersion": "edu-library.v1",
+  "tenantSlug": "cedar-annex",
+  "tenantName": "Cedar Annex",
+  "courseId": "field-notes",
+  "courseTitle": "Field Notes Lab",
+  "courseSummary": "A second synthetic tenant fixture used to prove catalog isolation.",
+  "rights": {
+    "holder": "AI24 synthetic fixture",
+    "license": "Local review only; not for publication",
+    "provenance": "Independently authored EDU library fixture, December 2026"
+  },
+  "accessible": {
+    "language": "en",
+    "textAlternative": "Week 1 field notes lesson outline and learner resources"
+  },
+  "weeks": [
+    {
+      "week": 1,
+      "title": "Collect and label",
+      "durationMinutes": 90,
+      "objectives": [
+        "Label one observation with place and time",
+        "Separate a claim from a note"
+      ],
+      "releaseStatus": "published",
+      "privateNotes": "PRIVATE_NOTE_CEDAR_ANNEX_WEEK_01 do not publish",
+      "sources": ["PRIVATE_SOURCE_CEDAR_ANNEX_WEEK_01"],
+      "segments": [
+        {
+          "id": "prompt",
+          "title": "Observation prompt",
+          "minutes": 10,
+          "learnerSummary": "Choose one object in the room and write what you can see."
+        },
+        {
+          "id": "vocab",
+          "title": "Note vocabulary",
+          "minutes": 15,
+          "learnerSummary": "Practice labels for observation, inference, and question."
+        },
+        {
+          "id": "walk",
+          "title": "Short walk",
+          "minutes": 15,
+          "learnerSummary": "Collect three labeled notes without photographing people."
+        },
+        {
+          "id": "sort",
+          "title": "Sort notes",
+          "minutes": 15,
+          "learnerSummary": "Group notes into observation, inference, and question."
+        },
+        {
+          "id": "share",
+          "title": "Pair share",
+          "minutes": 20,
+          "learnerSummary": "Read one note aloud and ask a clarifying question."
+        },
+        {
+          "id": "roles",
+          "title": "Role cards",
+          "minutes": 10,
+          "learnerSummary": "Assign collector, labeler, and checker roles."
+        },
+        {
+          "id": "close",
+          "title": "Close",
+          "minutes": 5,
+          "learnerSummary": "Write the next observation you want to make."
+        }
+      ]
+    },
+    {
+      "week": 2,
+      "title": "DRAFT_CEDAR_WEEK_TWO_TITLE",
+      "durationMinutes": 90,
+      "objectives": ["DRAFT_CEDAR_WEEK_TWO_OBJECTIVE"],
+      "releaseStatus": "unavailable",
+      "segments": [
+        {
+          "id": "later",
+          "title": "DRAFT_CEDAR_WEEK_TWO_SEGMENT",
+          "minutes": 90,
+          "learnerSummary": "DRAFT_CEDAR_WEEK_TWO_BODY"
+        }
+      ]
+    }
+  ],
+  "resources": [
+    {
+      "id": "week-01-printable",
+      "title": "Week 1 field notes sheet",
+      "accessibleName": "Week 1 printable field notes sheet for Field Notes Lab",
+      "kind": "printable",
+      "audience": "learner",
+      "releaseStatus": "published",
+      "version": "1.0.0",
+      "hash": "50c92e8e82a30b5889b6dfd7c015f8d1e2db8683c424c7644d0eb9121671cae3",
+      "href": "print/week-01-outline.html"
+    },
+    {
+      "id": "week-01-pdf",
+      "title": "Week 1 PDF packet",
+      "accessibleName": "Week 1 PDF packet, currently unavailable",
+      "kind": "pdf",
+      "audience": "learner",
+      "releaseStatus": "published",
+      "version": "1.0.0",
+      "hash": "f5abfef2203101d5a2614b35e7c073b0100bbe964b1fc03cfd4ac4111044402e",
+      "href": null
+    },
+    {
+      "id": "week-01-facilitator-guide",
+      "title": "Week 1 facilitator guide",
+      "accessibleName": "Instructor-only facilitator guide",
+      "kind": "guide",
+      "audience": "instructor",
+      "releaseStatus": "restricted",
+      "version": "1.0.0",
+      "hash": "a1e37bd0a24ef905a280fba3b8a7c5e1e9be48116e07ab2b96e677d6db40fe9f",
+      "href": "print/facilitator-guide.html"
+    }
+  ],
+  "facilitatorGuide": {
+    "title": "RESTRICTED_FACILITATOR_GUIDE_CEDAR_ANNEX",
+    "body": "RESTRICTED_FACILITATOR_GUIDE_CEDAR_ANNEX instructor timing notes"
+  }
+}
