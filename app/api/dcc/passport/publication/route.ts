@@ -3,6 +3,7 @@ import {
   PRIVATE_HEADERS,
   PassportAccessError,
   memberPassportContext,
+  ownerPassportContext,
   requestOwnerPublication,
   requireOwnerMutationOrigin,
   withdrawOwnerPassport,
@@ -37,7 +38,7 @@ export async function POST(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   try {
     requireOwnerMutationOrigin(request)
-    const { binding } = await memberPassportContext()
+    const { binding } = await ownerPassportContext()
     const withdrawn = await withdrawOwnerPassport(binding)
     return json(withdrawn, 200)
   } catch (error) {

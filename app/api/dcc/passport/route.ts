@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import {
   PRIVATE_HEADERS,
   PassportAccessError,
-  memberPassportContext,
+  ownerPassportContext,
   readOwnerPassport,
   requireOwnerMutationOrigin,
   saveOwnerPassport,
@@ -22,7 +22,7 @@ function failure(error: unknown) {
 
 export async function GET() {
   try {
-    const { binding } = await memberPassportContext()
+    const { binding } = await ownerPassportContext()
     const profile = await readOwnerPassport(binding)
     return json({
       membership: binding.state,
@@ -38,7 +38,7 @@ export async function GET() {
 export async function PATCH(request: NextRequest) {
   try {
     requireOwnerMutationOrigin(request)
-    const { binding } = await memberPassportContext()
+    const { binding } = await ownerPassportContext()
     if (Number(request.headers.get('content-length') || '0') > 16000) {
       return json({ error: 'too_large' }, 413)
     }
