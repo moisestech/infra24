@@ -1,7 +1,7 @@
 import { INTERESTS, isInterestId, type InterestId } from '@/lib/dcc/community/atlas'
 
 export const PASSPORT_STORAGE_KEY = 'dcc-passport-early-access-v1'
-export const PASSPORT_RELEASE = 'pa05-local-20261226'
+export const PASSPORT_RELEASE = 'pa11-local-20261227'
 
 export const ONBOARDING_STEPS = ['welcome', 'identity', 'interests', 'help'] as const
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number]

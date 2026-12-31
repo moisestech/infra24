@@ -9,9 +9,11 @@ import { NextRequest } from 'next/server'
 import { Pool } from 'pg'
 import { auth, currentUser } from '@clerk/nextjs/server'
 import { GET as getMembers } from '@/app/api/dcc/passport/members/route'
-import { GET as getOwner } from '@/app/api/dcc/passport/route'
+import { GET as getOwner, PATCH as patchOwner } from '@/app/api/dcc/passport/route'
 import { GET as getSteward } from '@/app/api/dcc/passport/steward/route'
 import { GET as getPublic } from '@/app/api/dcc/passport/public/route'
+import { DELETE as deletePublication, POST as requestPublication } from '@/app/api/dcc/passport/publication/route'
+import { POST as postFeedback } from '@/app/api/dcc/passport/feedback/route'
 import {
   passportEnrollmentPolicy,
   resolvePassportTenant,
@@ -37,6 +39,41 @@ function verifiedUser(id: string) {
 
 function request(path: string, host = 'localhost:3035') {
   return new NextRequest(`http://${host}${path}`, { headers: { host } })
+}
+
+function mutation(path: string, body: unknown, host = 'localhost:3035') {
+  return new NextRequest(`http://${host}${path}`, {
+    method: 'PATCH',
+    headers: {
+      host,
+      origin: `http://${host}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  })
+}
+
+function ownerSave(profile: Record<string, unknown>) {
+  return {
+    revision: profile.revision ?? 0,
+    displayName: profile.displayName ?? 'Portable Owner',
+    website: profile.website ?? '',
+    bio: profile.bio ?? 'Personal biography',
+    practice: profile.practice ?? 'Sculpture',
+    project: profile.project ?? '',
+    offer: profile.offer ?? '',
+    need: profile.need ?? '',
+    show: profile.show ?? '',
+    interests: profile.interests ?? ['making'],
+    helpMode: profile.helpMode ?? 'independent',
+    visibility: profile.visibility ?? 'private',
+    publicationConsent: profile.publicationConsent ?? false,
+    completedAt: profile.completedAt ?? new Date().toISOString(),
+    tourCompleted: profile.tourCompleted ?? false,
+    tourSkipped: profile.tourSkipped ?? true,
+    dismissedMilestones: profile.dismissedMilestones ?? [],
+    tooltipDismissed: profile.tooltipDismissed ?? [],
+  }
 }
 
 suite('PA09 tenant enrollment authorization', () => {
@@ -198,8 +235,7 @@ suite('PA09 tenant enrollment authorization', () => {
     expect(await memberships(subject)).toEqual([{ tenant: 'dcc', state: 'active' }])
   })
 
-  // PA10 diagnostic reproduction, not security acceptance: HTTP 409 still left an active DCC membership.
-  it('denies an unverified email and does not treat the session as a verified member', async () => {
+  it('denies unverified signup and direct API enrollment without creating membership', async () => {
     const subject = `${stamp}_unverified`
     clerkAuth.mockResolvedValue({ userId: subject })
     clerkUser.mockResolvedValue({
@@ -210,21 +246,74 @@ suite('PA09 tenant enrollment authorization', () => {
     const owner = await getOwner()
     expect(owner.status).toBe(409)
     expect(await owner.json()).toEqual({ error: 'verify_account_first' })
+    const members = await getMembers(request('/api/dcc/passport/members?email_verified=true'))
+    expect(members.status).toBe(409)
     const binding = await pool.query<{ state: string }>(
       `select state from public.dcc_platform_member_bindings
         where clerk_instance = 'local-dev-instance' and clerk_user_id = $1`,
       [subject],
     )
     expect(binding.rows[0]?.state).toBe('pending_verification')
-    expect(await memberships(subject)).toEqual([{ tenant: 'dcc', state: 'active' }])
+    expect(await memberships(subject)).toEqual([])
+    await pool.query(
+      'select public.dcc_enroll_verified_clerk_member($1,$2,false,$3)',
+      ['local-dev-instance', subject, 'dcc'],
+    )
+    expect(await memberships(subject)).toEqual([])
   })
 
-  // PA10 diagnostic reproduction, not security acceptance: owner GET returned 200 after DCC withdrawal.
-  it('records owner and directory behavior after DCC membership is withdrawn', async () => {
+  it('enrolls a verified identity idempotently under concurrent requests', async () => {
+    const subject = `${stamp}_concurrent`
+    await signIn(subject)
+    const [first, second] = await Promise.all([getOwner(), getOwner()])
+    expect(first.status).toBe(200)
+    expect(second.status).toBe(200)
+    expect(await memberships(subject)).toEqual([{ tenant: 'dcc', state: 'active' }])
+    const bindings = await pool.query(
+      `select id from public.dcc_platform_member_bindings
+        where clerk_instance = 'local-dev-instance' and clerk_user_id = $1`,
+      [subject],
+    )
+    expect(bindings.rows).toHaveLength(1)
+  })
+
+  it('ignores tampered client verification claims', async () => {
+    const subject = `${stamp}_tamper_verify`
+    clerkAuth.mockResolvedValue({ userId: subject })
+    clerkUser.mockResolvedValue({
+      id: subject,
+      primaryEmailAddressId: 'email_1',
+      emailAddresses: [{ id: 'email_1', verification: { status: 'unverified' } }],
+    })
+    const owner = await getOwner()
+    expect(owner.status).toBe(409)
+    const patched = await patchOwner(mutation('/api/dcc/passport?email_verified=true', {
+      ...ownerSave({}),
+      emailVerified: true,
+      email_verified: true,
+    }))
+    expect(patched.status).toBe(409)
+    expect(await patched.json()).toEqual({ error: 'verify_account_first' })
+    expect(await memberships(subject)).toEqual([])
+  })
+
+  it('keeps personal Passport ownership after DCC withdrawal and denies institutional access', async () => {
     const subject = `${stamp}_withdrawn_membership`
+    const other = `${stamp}_other_owner`
     await signIn(subject)
     const enrolled = await getOwner()
     expect(enrolled.status).toBe(200)
+    const enrolledBody = await enrolled.json()
+    expect(enrolledBody.profile).toBeTruthy()
+    expect(JSON.stringify(enrolledBody)).not.toContain(other)
+
+    const saved = await patchOwner(mutation('/api/dcc/passport', ownerSave({
+      ...enrolledBody.profile,
+      displayName: 'Portable Owner',
+      visibility: 'members',
+    })))
+    expect(saved.status).toBe(200)
+
     await pool.query(
       `update public.dcc_institutional_memberships m
           set state = 'withdrawn', updated_at = now()
@@ -234,12 +323,67 @@ suite('PA09 tenant enrollment authorization', () => {
           and m.tenant = 'dcc'`,
       [subject],
     )
+    const bound = await pool.query<{ id: string }>(
+      `select id from public.dcc_platform_member_bindings
+        where clerk_instance = 'local-dev-instance' and clerk_user_id = $1`,
+      [subject],
+    )
+    await pool.query(
+      `insert into public.dcc_institutional_memberships (binding_id, tenant, state)
+       values ($1, 'lab', 'active')
+       on conflict (binding_id, tenant) do update set state = 'active', updated_at = now()`,
+      [bound.rows[0].id],
+    )
+
     const owner = await getOwner()
+    const ownerBody = await owner.json()
+    expect(owner.status).toBe(200)
+    expect(ownerBody.profile.displayName).toBe('Portable Owner')
+    expect(ownerBody.profile).not.toHaveProperty('email')
+    expect(ownerBody.durable).toBe(true)
+
+    const edited = await patchOwner(mutation('/api/dcc/passport', ownerSave({
+      ...ownerBody.profile,
+      displayName: 'Portable Owner Edited',
+      visibility: 'private',
+      publicationConsent: false,
+    })))
+    expect(edited.status).toBe(200)
+    expect((await edited.json()).profile.displayName).toBe('Portable Owner Edited')
+
     const members = await getMembers(request('/api/dcc/passport/members'))
     expect(members.status).toBe(403)
     expect(await members.json()).toEqual({ error: 'tenant_membership_required' })
-    expect(await memberships(subject)).toEqual([{ tenant: 'dcc', state: 'withdrawn' }])
-    expect(owner.status).toBe(200)
+
+    const feedback = await postFeedback(mutation('/api/dcc/passport/feedback', {
+      ease: 'easy',
+      relevance: 'relevant',
+    }))
+    expect(feedback.status).toBe(403)
+
+    const publication = await requestPublication(mutation('/api/dcc/passport/publication', {
+      revision: 1,
+      consent: true,
+      disclosureVersion: 'dcc-public-profile-request-v1-2026-11-22',
+    }))
+    expect(publication.status).toBe(403)
+
+    const withdrawn = await deletePublication(mutation('/api/dcc/passport/publication', {}))
+    expect(withdrawn.status).toBe(200)
+
+    const lab = await getMembers(request('/api/dcc/passport/members?tenant=lab'))
+    expect(lab.status).toBe(200)
+    expect(await memberships(subject)).toEqual([
+      { tenant: 'dcc', state: 'withdrawn' },
+      { tenant: 'lab', state: 'active' },
+    ])
+
+    await signIn(other)
+    const otherOwner = await getOwner()
+    const otherBody = await otherOwner.json()
+    expect(otherOwner.status).toBe(200)
+    expect(otherBody.profile.displayName).not.toBe('Portable Owner Edited')
+    expect(JSON.stringify(otherBody)).not.toContain('Portable Owner Edited')
   })
 
   it('repeats DCC enrollment idempotently and keeps steward grants explicit', async () => {

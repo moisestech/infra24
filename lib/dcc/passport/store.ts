@@ -167,31 +167,74 @@ export async function memberDirectoryContext(tenant: PassportTenant): Promise<{
   return { binding, tenant }
 }
 
-export async function memberPassportContext(tenant: PassportTenant = 'dcc'): Promise<{
-  binding: PassportBinding
-  tenant: PassportTenant
-}> {
+async function membershipState(bindingId: string, tenant: PassportTenant) {
+  const membership = await queryPassport<{ state: string }>(
+    `select state from public.dcc_institutional_memberships
+      where binding_id = $1 and tenant = $2`,
+    [bindingId, tenant],
+  )
+  return membership.rows[0]?.state ?? null
+}
+
+async function enrollVerifiedDccMember() {
   const userId = await requirePassportSession()
   const instance = clerkInstance()
   const user = await currentUser()
   const verified = emailVerified(user)
+  if (!verified) {
+    const binding = await bindPassportPerson()
+    return binding
+  }
+  const enrolled = await queryPassport<{ dcc_enroll_verified_clerk_member: string }>(
+    'select public.dcc_enroll_verified_clerk_member($1,$2,$3,$4) as dcc_enroll_verified_clerk_member',
+    [instance, userId, true, 'dcc'],
+  )
+  const bindingId = enrolled.rows[0]?.dcc_enroll_verified_clerk_member
+  if (!bindingId) throw new PassportAccessError(503, 'enrollment_failed')
+  return loadPassportBinding(bindingId)
+}
 
+export async function ownerPassportContext(): Promise<{
+  binding: PassportBinding
+  tenant: PassportTenant
+}> {
+  const user = await currentUser()
+  if (!emailVerified(user)) {
+    await bindPassportPerson()
+    throw new PassportAccessError(409, 'verify_account_first')
+  }
+
+  const binding = await enrollVerifiedDccMember()
+  const state = await membershipState(binding.id, 'dcc')
+  if (state && state !== 'active') {
+    const publication = await queryPassport<{ visibility: string; publication_consent: boolean; grant_state: string | null }>(
+      `select d.visibility, d.publication_consent, g.state as grant_state
+         from public.dcc_member_profile_drafts d
+         left join public.dcc_member_publication_grants g on g.binding_id = d.binding_id
+        where d.binding_id = $1`,
+      [binding.id],
+    )
+    const row = publication.rows[0]
+    if (row && (row.visibility !== 'private' || row.publication_consent || (row.grant_state && row.grant_state !== 'withdrawn'))) {
+      await withdrawOwnerPassport(binding)
+    }
+  }
+  return { binding, tenant: 'dcc' }
+}
+
+export async function memberPassportContext(tenant: PassportTenant = 'dcc'): Promise<{
+  binding: PassportBinding
+  tenant: PassportTenant
+}> {
   if (passportEnrollmentPolicy(tenant) !== 'open') {
     const binding = await bindPassportPerson()
     await requireActiveTenantMembership(binding, tenant)
     return { binding, tenant }
   }
 
-  const enrolled = await queryPassport<{ dcc_enroll_verified_clerk_member: string }>(
-    'select public.dcc_enroll_verified_clerk_member($1,$2,$3,$4) as dcc_enroll_verified_clerk_member',
-    [instance, userId, verified, tenant],
-  )
-  const bindingId = enrolled.rows[0]?.dcc_enroll_verified_clerk_member
-  if (!bindingId) throw new PassportAccessError(503, 'enrollment_failed')
-  return {
-    tenant,
-    binding: await loadPassportBinding(bindingId),
-  }
+  const owner = await ownerPassportContext()
+  await requireActiveTenantMembership(owner.binding, tenant)
+  return owner
 }
 
 function asStringArray(value: unknown) {
