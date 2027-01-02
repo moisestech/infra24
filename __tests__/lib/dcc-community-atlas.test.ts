@@ -1,4 +1,5 @@
-import { buildAnonymousNodes, filterProfiles, PILOT_PREVIEWS, projectPublicProfiles, readPassportPreview, type ApprovedProfileInput } from '../../lib/dcc/community/atlas'
+import { buildAnonymousNodes, filterProfiles, PILOT_PREVIEWS, projectPublicProfiles, type ApprovedProfileInput } from '../../lib/dcc/community/atlas'
+import { atlasPassportHref, atlasPassportLabel, passportPersistenceStatus } from '../../lib/dcc/passport/profile-view'
 
 const eligible: ApprovedProfileInput = { ...PILOT_PREVIEWS[0], identityVerified: true, publicConsent: true, approved: true, withdrawn: false }
 
@@ -27,16 +28,19 @@ describe('Community Atlas publication boundary', () => {
   })
 })
 
-describe('Member discovery and local Passport preview', () => {
+describe('Member discovery and durable Passport routing', () => {
   it('matches any chosen interest and combines that with search', () => {
     expect(filterProfiles(PILOT_PREVIEWS, ['interactive']).map((p) => p.slug)).toEqual(['moises-sanabria', 'angelo-caruso'])
     expect(filterProfiles(PILOT_PREVIEWS, ['interactive', 'code-ai'])).toHaveLength(3)
     expect(filterProfiles(PILOT_PREVIEWS, ['code-ai'], 'fabiola')).toHaveLength(1)
     expect(filterProfiles(PILOT_PREVIEWS, ['exploring']).map((p) => p.slug)).toEqual(['moises-sanabria'])
   })
-  it('treats a saved Passport preference as a preview with no publication grant', () => {
-    expect(readPassportPreview('bad-json')).toBeNull()
-    expect(readPassportPreview('{"name":"X","interests":[],"visibility":"admin"}')).toBeNull()
-    expect(readPassportPreview(JSON.stringify({ name: ' Test ', interests: ['making', 'private-inferred-interest'], visibility: 'private', consent: true }))).toEqual({ name: 'Test', interests: ['making'], visibility: 'private' })
+  it('sends Atlas Passport actions to the durable Passport, not a session draft', () => {
+    expect(atlasPassportHref(false)).toBe('/passport')
+    expect(atlasPassportHref(true)).toBe('/passport/me')
+    expect(atlasPassportLabel(false)).toBe('Start Passport')
+    expect(atlasPassportLabel(true)).toBe('Edit Passport')
+    expect(passportPersistenceStatus('draft')).toMatch(/not a server save/i)
+    expect(passportPersistenceStatus('server')).toMatch(/durable Passport/i)
   })
 })

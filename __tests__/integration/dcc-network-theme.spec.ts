@@ -48,9 +48,10 @@ test.describe('DCC Atlas / network theme and mobile experience', () => {
       await expect(page.getByRole('heading', { name: 'Angelo Caruso' })).toBeVisible()
       await expect(page.getByRole('link', { name: /Visit website/i })).toHaveAttribute('href', 'https://angelocaruso.art')
 
-      await page.getByRole('button', { name: /your passport/i }).first().click()
-      await expect(page.getByRole('dialog')).toBeVisible()
-      await expect(page.getByRole('dialog').getByRole('button', { name: 'Save Passport draft' })).toBeVisible()
+      await page.getByRole('link', { name: /start passport/i }).click()
+      await expect(page).toHaveURL(/\/passport$/)
+      await expect(page.getByRole('button', { name: 'Save Passport draft' })).toHaveCount(0)
+      await expect(page.getByRole('dialog')).toHaveCount(0)
     })
   }
 

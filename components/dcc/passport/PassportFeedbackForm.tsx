@@ -3,7 +3,7 @@
 import { useUser } from '@clerk/nextjs'
 import { useState } from 'react'
 import { capturePassportEvent } from '@/lib/dcc/passport/analytics'
-import { PASSPORT_RELEASE } from '@/lib/dcc/passport/early-access'
+import { passportReleaseVersion } from '@/lib/dcc/passport/release-attribution'
 import { writeLocalFeedback } from '@/lib/dcc/passport/feedback'
 import { PassportShell } from './PassportShell'
 import styles from './passport.module.css'
@@ -46,7 +46,7 @@ export function PassportFeedbackForm() {
       confusing,
       returnReason,
       context: 'passport-feedback',
-      releaseVersion: PASSPORT_RELEASE,
+      releaseVersion: passportReleaseVersion('dcc'),
     }
     writeLocalFeedback({ ...payload, submittedAt: new Date().toISOString(), status: 'saved-locally' })
     if (isSignedIn) {

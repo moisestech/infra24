@@ -103,18 +103,3 @@ export function buildAnonymousNodes(count: number): FieldNode[] {
     }
   })
 }
-
-export const PASSPORT_PREVIEW_KEY = 'dcc-passport-preview-v1'
-export type PassportPreview = { name: string; interests: InterestId[]; visibility: 'private' | 'members' | 'public' }
-
-export function readPassportPreview(raw: string | null): PassportPreview | null {
-  if (!raw) return null
-  try {
-    const value: unknown = JSON.parse(raw)
-    if (!value || typeof value !== 'object') return null
-    const v = value as Record<string, unknown>
-    if (typeof v.name !== 'string' || !v.name.trim() || v.name.length > 80 || !Array.isArray(v.interests)) return null
-    if (!['private', 'members', 'public'].includes(String(v.visibility))) return null
-    return { name: v.name.trim(), interests: v.interests.filter((i): i is InterestId => typeof i === 'string' && isInterestId(i)), visibility: v.visibility as PassportPreview['visibility'] }
-  } catch { return null }
-}

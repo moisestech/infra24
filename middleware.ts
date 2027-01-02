@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { clerkMiddleware } from '@clerk/nextjs/server'
+import { cleanedAuthPageSearch } from '@/lib/auth/auth-redirect'
 import { getClerkAuthorizedParties } from '@/lib/auth/clerk-authorized-parties'
 import { isPublicRoute } from '@/lib/auth/public-routes'
 import { mutableRedirect, withPrivateReportHeaders } from '@/lib/http/mutable-redirect'
@@ -57,6 +58,24 @@ export default clerkMiddleware(async (auth, req) => {
     const returnPath = `${req.nextUrl.pathname}${req.nextUrl.search || ''}`
     signIn.searchParams.set('redirect_url', returnPath)
     return mutableRedirect(signIn)
+  }
+
+  const authMode = pathname === '/sign-in' || pathname.startsWith('/sign-in/')
+    ? 'sign-in'
+    : pathname === '/sign-up' || pathname.startsWith('/sign-up/')
+      ? 'sign-up'
+      : null
+  if (authMode) {
+    const cleaned = cleanedAuthPageSearch({
+      mode: authMode,
+      searchParams: req.nextUrl.searchParams,
+      hostname,
+    })
+    if (cleaned) {
+      const nextUrl = req.nextUrl.clone()
+      nextUrl.search = cleaned.toString()
+      return mutableRedirect(nextUrl)
+    }
   }
 
   if (rewriteUrl) {

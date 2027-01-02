@@ -3,8 +3,17 @@
 // Keep all build-critical options here (Vercel reads this file).
 
 const path = require('path')
+const { readVerifiedGitRelease } = require('./scripts/tools/dcc-verified-git-release.js')
+
+const verifiedRelease = readVerifiedGitRelease({ cwd: __dirname, env: process.env })
 
 const nextConfig = {
+  env: {
+    NEXT_PUBLIC_DCC_GIT_SHA: verifiedRelease.sha,
+    NEXT_PUBLIC_DCC_GIT_DIRTY: verifiedRelease.dirty,
+    NEXT_PUBLIC_DCC_RELEASE_SOURCE: verifiedRelease.source,
+  },
+
   transpilePackages: ['three', '@react-three/fiber'],
 
   typescript: {

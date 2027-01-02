@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { Inter } from 'next/font/google'
 import './globals.css'
-import { ClerkProvider } from '@clerk/nextjs'
+import { AuthClerkProvider } from '@/components/auth/AuthClerkProvider'
 import { getClerkAllowedRedirectOrigins } from '@/lib/auth/clerk-authorized-parties'
 import { ThemeProvider } from '@/contexts/ThemeContext'
 import { TenantProvider } from '@/components/tenant/TenantProvider'
@@ -29,7 +29,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body className={inter.className}>
-        <ClerkProvider allowedRedirectOrigins={getClerkAllowedRedirectOrigins()}>
+        <AuthClerkProvider allowedRedirectOrigins={getClerkAllowedRedirectOrigins()}>
           <ThemeProvider>
             <TenantProvider>
               <OrganizationFontProvider>
@@ -38,7 +38,7 @@ export default function RootLayout({
               </OrganizationFontProvider>
             </TenantProvider>
           </ThemeProvider>
-        </ClerkProvider>
+        </AuthClerkProvider>
       </body>
     </html>
   )

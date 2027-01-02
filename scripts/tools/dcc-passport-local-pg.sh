@@ -49,7 +49,8 @@ for file in \
   20261125205617_dcc_steward_publication_grants_20261125214000.sql \
   20261126021500_dcc_owner_passport_revision_cas.sql \
   20261226180000_dcc_passport_pa06_durable_profile.sql \
-  20261226190000_dcc_passport_pa09_tenant_enrollment.sql
+  20261226190000_dcc_passport_pa09_tenant_enrollment.sql \
+  20261227034338_dcc_passport_pa11_verified_enrollment.sql
 do
   psql -h 127.0.0.1 -p "$PORT" -U postgres -d "$DB" -v ON_ERROR_STOP=1 -f "$ROOT/supabase/migrations/$file" >/dev/null
 done

@@ -1,4 +1,5 @@
-import { PASSPORT_RELEASE, deviceCategory } from './early-access'
+import { deviceCategory } from './early-access'
+import { currentPassportReleaseAttribution } from './release-attribution'
 
 export const PASSPORT_EVENTS = [
   'passport_onboarding_started',
@@ -22,6 +23,10 @@ const BLOCKED_PROPERTY = /(email|bio|biography|feedback|project|need|offer|secre
 export type PassportEventProperties = {
   environment?: string
   release_version?: string
+  git_sha?: string
+  worktree?: string
+  release_source?: string
+  activation?: boolean
   device_category?: string
   help_mode?: string
   onboarding_step?: string
@@ -41,13 +46,18 @@ export function sanitizePassportProperties(input: Record<string, unknown> = {}):
   return output
 }
 
-export function defaultPassportProperties(): PassportEventProperties {
+export function defaultPassportProperties(tenant?: string | null): PassportEventProperties {
   const width = typeof window === 'undefined' ? 1440 : window.innerWidth
+  const attribution = currentPassportReleaseAttribution(tenant)
   return {
-    environment: process.env.NODE_ENV === 'production' ? 'production' : 'development',
-    release_version: process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA || PASSPORT_RELEASE,
+    environment: attribution.environment,
+    release_version: attribution.release_version,
+    git_sha: attribution.git_sha,
+    worktree: attribution.worktree,
+    release_source: attribution.release_source,
+    activation: attribution.activation,
     device_category: deviceCategory(width),
-    tenant: 'dcc',
+    tenant: attribution.tenant,
   }
 }
 
